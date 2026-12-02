@@ -11,7 +11,9 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -34,6 +36,7 @@ class ProjectBudgetTests {
     private ExpenseCategoryRepository categoryRepository;
     private ProjectCategoryBudgetRepository budgetRepository;
     private ProjectCategoryBudgetItemRepository budgetItemRepository;
+    private ExpenseSubcategoryRepository subcategoryRepository;
     private ExpenseController controller;
     private Project project;
 
@@ -46,6 +49,7 @@ class ProjectBudgetTests {
         categoryRepository = mock(ExpenseCategoryRepository.class);
         budgetRepository = mock(ProjectCategoryBudgetRepository.class);
         budgetItemRepository = mock(ProjectCategoryBudgetItemRepository.class);
+        subcategoryRepository = mock(ExpenseSubcategoryRepository.class);
         controller = new ExpenseController(
                 expenseRepository,
                 projectRepository,
@@ -53,7 +57,9 @@ class ProjectBudgetTests {
                 userProfileRepository,
                 categoryRepository,
                 budgetRepository,
-                budgetItemRepository);
+                budgetItemRepository,
+                null,
+                subcategoryRepository);
 
         project = new Project();
         project.setId(7L);
@@ -249,7 +255,8 @@ class ProjectBudgetTests {
 
         String result = controller.addExpense(expense,
                 new BeanPropertyBindingResult(expense, "expense"),
-                redirect, new ExtendedModelMap(), authentication("owner"), false);
+                redirect, new ExtendedModelMap(), authentication("owner"), false,
+                subcategorySelection("Transport", "Other-Transport"));
 
         assertEquals("redirect:/expenses", result);
         assertEquals("This project is closed and cannot accept new expenses.",
@@ -294,7 +301,7 @@ class ProjectBudgetTests {
                 saved.getExpenseDate().equals(form.getExpenseDate())
                         && saved.getAmount().compareTo(form.getAmount()) == 0
                         && saved.getParticulars().equals(form.getParticulars())
-                        && saved.getCategory().equals(form.getCategory())
+                        && saved.getCategory().equals("Transport")
                         && saved.getProjectId().equals(7L)
                         && saved.getProjectName().equals("Trip")
                         && saved.getOwnerSubject().equals("contributor")
@@ -359,7 +366,8 @@ class ProjectBudgetTests {
 
         String result = controller.addExpense(expense,
                 new BeanPropertyBindingResult(expense, "expense"),
-                redirect, new ExtendedModelMap(), authentication("contributor"), false);
+                redirect, new ExtendedModelMap(), authentication("contributor"), false,
+                subcategorySelection("Transport", "Other-Transport"));
 
         assertEquals("redirect:/expenses", result);
         assertEquals("You have view-only access to this project.",
@@ -401,7 +409,8 @@ class ProjectBudgetTests {
 
         String result = controller.addExpense(expense,
                 new BeanPropertyBindingResult(expense, "expense"),
-                redirect, new ExtendedModelMap(), authentication("contributor"), false);
+                redirect, new ExtendedModelMap(), authentication("contributor"), false,
+                subcategorySelection("Transport", "Other-Transport"));
 
         assertEquals("redirect:/expenses", result);
         verify(expenseRepository).save(org.mockito.ArgumentMatchers.argThat(saved ->
@@ -642,6 +651,85 @@ class ProjectBudgetTests {
     }
 
     @Test
+    void savesBudgetItemAgainstAnExistingCategorySubcategory() {
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(categoryRepository.findByOwnerSubjectOrderByNameAsc("owner")).thenReturn(List.of());
+        when(budgetRepository.findByProjectIdOrderByCategoryAsc(7L)).thenReturn(List.of());
+        when(budgetItemRepository.findByProjectIdOrderByCategoryAscItemNameAsc(7L)).thenReturn(List.of());
+        when(expenseRepository.findByProjectIdOrderByExpenseDateDescIdDesc(7L)).thenReturn(List.of());
+        when(expenseRepository.findByProjectNameOrderByExpenseDateDescIdDesc("Trip")).thenReturn(List.of());
+        RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+        controller.saveProjectBudgetItems(
+                7L,
+                "Food",
+                List.of("Breakfast supplies"),
+                List.of("45.00"),
+                List.of(encodedSubcategorySelection("Food", "Breakfast")),
+                authentication("owner"),
+                redirect);
+
+        verify(budgetItemRepository).saveAll(org.mockito.ArgumentMatchers.argThat(items -> {
+            ProjectCategoryBudgetItem saved = items.iterator().next();
+            return saved.getCategory().equals("Food")
+                    && saved.getSubcategory().equals("Breakfast")
+                    && saved.getAmount().compareTo(new BigDecimal("45.00")) == 0;
+        }));
+        assertEquals("Category budget breakdown saved.", redirect.getFlashAttributes().get("successMessage"));
+    }
+
+    @Test
+    void rejectsSubcategoryFromAnotherCategoryWithoutReplacingBudgetItems() {
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(categoryRepository.findByOwnerSubjectOrderByNameAsc("owner")).thenReturn(List.of());
+        when(budgetRepository.findByProjectIdOrderByCategoryAsc(7L)).thenReturn(List.of());
+        when(budgetItemRepository.findByProjectIdOrderByCategoryAscItemNameAsc(7L)).thenReturn(List.of());
+        RedirectAttributesModelMap redirect = new RedirectAttributesModelMap();
+
+        controller.saveProjectBudgetItems(
+                7L,
+                "Food",
+                List.of("Bus fare"),
+                List.of("45.00"),
+                List.of(encodedSubcategorySelection("Transport", "Bus")),
+                authentication("owner"),
+                redirect);
+
+        assertEquals("Choose a valid subcategory for this category.",
+                redirect.getFlashAttributes().get("errorMessage"));
+        verify(budgetItemRepository, never()).deleteByProjectIdAndCategoryIgnoreCase(7L, "Food");
+        verify(budgetItemRepository, never()).saveAll(anyList());
+    }
+
+    @Test
+    void showsSubcategoryBudgetAndActualSpendOnProjectBudgetPage() {
+        ProjectCategoryBudgetItem item = budgetItem("Breakfast supplies", "100.00");
+        item.setSubcategory("Breakfast");
+        Expense expense = projectExpense("owner");
+        expense.setSubcategory("Breakfast");
+        expense.setAmount(new BigDecimal("40.00"));
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(categoryRepository.findByOwnerSubjectOrderByNameAsc("owner")).thenReturn(List.of());
+        when(budgetRepository.findByProjectIdOrderByCategoryAsc(7L)).thenReturn(List.of());
+        when(budgetItemRepository.findByProjectIdOrderByCategoryAscItemNameAsc(7L)).thenReturn(List.of(item));
+        when(expenseRepository.findByProjectIdOrderByExpenseDateDescIdDesc(7L)).thenReturn(List.of(expense));
+        when(expenseRepository.findByProjectNameOrderByExpenseDateDescIdDesc("Trip")).thenReturn(List.of());
+
+        ExtendedModelMap model = new ExtendedModelMap();
+        controller.projectBudget(7L, authentication("owner"), model, new RedirectAttributesModelMap());
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> row = ((List<Map<String, Object>>) model.get("subcategoryBudgetRows")).stream()
+                .filter(itemRow -> itemRow.get("category").equals("Food")
+                        && itemRow.get("subcategory").equals("Breakfast"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(0, ((BigDecimal) row.get("amount")).compareTo(new BigDecimal("100.00")));
+        assertEquals(0, ((BigDecimal) row.get("spent")).compareTo(new BigDecimal("40.00")));
+        assertEquals(0, ((BigDecimal) row.get("remaining")).compareTo(new BigDecimal("60.00")));
+    }
+
+    @Test
     void rejectsInvalidBudgetItemWithoutReplacingSavedValues() {
         when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
         when(categoryRepository.findByOwnerSubjectOrderByNameAsc("owner")).thenReturn(List.of());
@@ -811,6 +899,11 @@ class ProjectBudgetTests {
         return item;
     }
 
+    private String encodedSubcategorySelection(String category, String subcategory) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(
+                (category + "\n" + subcategory).getBytes(StandardCharsets.UTF_8));
+    }
+
     private Expense projectExpense(String submitter) {
         Expense expense = new Expense();
         expense.setId(3L);
@@ -830,8 +923,13 @@ class ProjectBudgetTests {
         form.setExpenseDate(LocalDate.of(2025, 2, 1));
         form.setAmount(new BigDecimal("25.50"));
         form.setParticulars("Updated expense");
-        form.setCategory("Transport");
+        form.setSubcategorySelection(subcategorySelection("Transport", "Other-Transport"));
         return form;
+    }
+
+    private String subcategorySelection(String category, String subcategory) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(
+                (category + "\n" + subcategory).getBytes(StandardCharsets.UTF_8));
     }
 
     private UsernamePasswordAuthenticationToken authentication(String subject) {

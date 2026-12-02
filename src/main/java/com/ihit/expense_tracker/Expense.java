@@ -30,8 +30,10 @@ public class Expense {
     @NotBlank(message = "Particulars are required")
     private String particulars;
 
-    @NotBlank(message = "Category is required")
     private String category;
+
+    @Column(nullable = true)
+    private String subcategory;
 
     @Column(nullable = true)
     private String projectName;
@@ -85,6 +87,14 @@ public class Expense {
 
     public void setCategory(String category) {
         this.category = category;
+    }
+
+    public String getSubcategory() {
+        return subcategory;
+    }
+
+    public void setSubcategory(String subcategory) {
+        this.subcategory = subcategory;
     }
 
     public String getProjectName() {

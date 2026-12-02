@@ -21,6 +21,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Comparator;
@@ -28,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.Base64;
 import java.util.regex.Pattern;
 
 @Controller
@@ -35,7 +37,23 @@ public class ExpenseController {
 
     private static final List<String> DEFAULT_CATEGORIES = List.of(
             "Food", "Transport", "Shopping", "Utilities",
-            "Health", "Education", "Entertainment", "Other");
+            "Health", "Education", "Entertainment", "Grocery", "Household",
+            "Personal Care", "Family", "Financial", "Gifts & Donations", "Other");
+    private static final Map<String, List<String>> DEFAULT_SUBCATEGORIES = Map.ofEntries(
+            Map.entry("Food", List.of("Breakfast", "Lunch", "Dinner", "Snacks", "Tea & Coffee", "Restaurant", "Fast Food")),
+            Map.entry("Transport", List.of("Bus", "Rickshaw", "CNG", "Ride Sharing", "Train", "Launch", "Fuel", "Parking", "Toll")),
+            Map.entry("Shopping", List.of("Clothing", "Footwear", "Electronics", "Accessories", "Online Shopping", "Gifts", "Personal Items")),
+            Map.entry("Utilities", List.of("Electricity", "Gas", "Water", "Internet", "Mobile Recharge", "TV/Cable")),
+            Map.entry("Health", List.of("Medicine", "Doctor Fee", "Diagnostic", "Hospital", "Medical Equipment", "Dental Care")),
+            Map.entry("Education", List.of("Books", "Stationery", "Course Fee", "Training", "Examination Fee", "Online Learning")),
+            Map.entry("Entertainment", List.of("Movies", "Travel", "Recreation", "Games", "Events", "Outings")),
+            Map.entry("Grocery", List.of("Rice", "Fish", "Meat", "Chicken", "Vegetables", "Fruits", "Oil", "Spices", "Dairy", "Eggs", "Household Grocery")),
+            Map.entry("Household", List.of("Cleaning Items", "Kitchen Items", "Home Maintenance", "Furniture", "Appliances")),
+            Map.entry("Personal Care", List.of("Toiletries", "Skincare", "Haircut", "Cosmetics", "Personal Hygiene")),
+            Map.entry("Family", List.of("Family Support", "Parents", "Family Activities", "Children")),
+            Map.entry("Financial", List.of("Bank Charges", "Loan Interest", "Tax", "Insurance Premium")),
+            Map.entry("Gifts & Donations", List.of("Gifts", "Charity", "Donations", "Religious Contributions")),
+            Map.entry("Other", List.of("Miscellaneous", "Unclassified", "Emergency Expense")));
     private static final Pattern CONTRIBUTOR_EMAIL_PATTERN =
             Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
@@ -47,6 +65,7 @@ public class ExpenseController {
     private final ProjectCategoryBudgetRepository categoryBudgetRepository;
     private final ProjectCategoryBudgetItemRepository budgetItemRepository;
     private final ProjectDepositRepository depositRepository;
+    private final ExpenseSubcategoryRepository subcategoryRepository;
 
     public ExpenseController(ExpenseRepository expenseRepository,
                              ProjectRepository projectRepository,
@@ -59,7 +78,6 @@ public class ExpenseController {
                 categoryRepository, categoryBudgetRepository, budgetItemRepository, null);
     }
 
-    @Autowired
     public ExpenseController(ExpenseRepository expenseRepository,
                              ProjectRepository projectRepository,
                              ProjectContributorRepository contributorRepository,
@@ -68,6 +86,20 @@ public class ExpenseController {
                              ProjectCategoryBudgetRepository categoryBudgetRepository,
                              ProjectCategoryBudgetItemRepository budgetItemRepository,
                              ProjectDepositRepository depositRepository) {
+        this(expenseRepository, projectRepository, contributorRepository, userProfileRepository,
+                categoryRepository, categoryBudgetRepository, budgetItemRepository, depositRepository, null);
+    }
+
+    @Autowired
+    public ExpenseController(ExpenseRepository expenseRepository,
+                             ProjectRepository projectRepository,
+                             ProjectContributorRepository contributorRepository,
+                             UserProfileRepository userProfileRepository,
+                             ExpenseCategoryRepository categoryRepository,
+                             ProjectCategoryBudgetRepository categoryBudgetRepository,
+                             ProjectCategoryBudgetItemRepository budgetItemRepository,
+                             ProjectDepositRepository depositRepository,
+                             ExpenseSubcategoryRepository subcategoryRepository) {
         this.expenseRepository = expenseRepository;
         this.projectRepository = projectRepository;
         this.contributorRepository = contributorRepository;
@@ -76,6 +108,7 @@ public class ExpenseController {
         this.categoryBudgetRepository = categoryBudgetRepository;
         this.budgetItemRepository = budgetItemRepository;
         this.depositRepository = depositRepository;
+        this.subcategoryRepository = subcategoryRepository;
     }
 
     @GetMapping("/")
@@ -174,6 +207,8 @@ public class ExpenseController {
         model.addAttribute("projectNames",
                 getWritableProjectNames(visibleProjects, ownerSubject, getUserEmail(authentication)));
         model.addAttribute("categories", getCategoryNames(ownerSubject));
+        model.addAttribute("subcategoryOptions", getSubcategoryOptions(ownerSubject));
+        model.addAttribute("selectedSubcategorySelection", "");
         model.addAttribute("selectedProject", selectedProject);
         model.addAttribute("total", expenses.stream()
                 .map(Expense::getAmount)
@@ -192,7 +227,9 @@ public class ExpenseController {
         model.addAttribute("username", getUsername(authentication));
         model.addAttribute("category", new ExpenseCategory());
         model.addAttribute("defaultCategories", DEFAULT_CATEGORIES);
-        model.addAttribute("customCategories", categoryRepository.findByOwnerSubjectOrderByNameAsc(ownerSubject));
+        List<ExpenseCategory> customCategories = categoryRepository.findByOwnerSubjectOrderByNameAsc(ownerSubject);
+        model.addAttribute("customCategories", customCategories);
+        model.addAttribute("categoryGroups", buildCategoryManagementGroups(ownerSubject, customCategories));
         return "categories";
     }
 
@@ -220,6 +257,130 @@ public class ExpenseController {
         return "redirect:/categories";
     }
 
+    @PostMapping("/categories/{id}/edit")
+    @Transactional
+    public String editCategory(@PathVariable Long id,
+                               @RequestParam String name,
+                               Authentication authentication,
+                               RedirectAttributes redirectAttributes) {
+        String ownerSubject = getOwnerSubject(authentication);
+        ExpenseCategory category = categoryRepository.findById(id).orElse(null);
+        if (category == null || !ownerSubject.equals(category.getOwnerSubject())) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Category not found or you do not have permission to edit it.");
+            return "redirect:/categories";
+        }
+        String normalizedName = name == null ? "" : name.trim();
+        if (normalizedName.isBlank() || normalizedName.length() > 60) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Enter a category name up to 60 characters long.");
+            return "redirect:/categories";
+        }
+        boolean duplicate = DEFAULT_CATEGORIES.stream().anyMatch(item -> item.equalsIgnoreCase(normalizedName))
+                || categoryRepository.findByOwnerSubjectOrderByNameAsc(ownerSubject).stream()
+                        .anyMatch(item -> !item.getId().equals(id)
+                                && item.getName().equalsIgnoreCase(normalizedName));
+        if (duplicate) {
+            redirectAttributes.addFlashAttribute("errorMessage", "That category already exists.");
+            return "redirect:/categories";
+        }
+        String previousName = category.getName();
+        category.setName(normalizedName);
+        categoryRepository.save(category);
+        if (subcategoryRepository != null) {
+            List<ExpenseSubcategory> subcategories = subcategoryRepository
+                    .findByOwnerSubjectAndCategoryNameIgnoreCaseOrderByNameAsc(ownerSubject, previousName);
+            subcategories.forEach(item -> item.setCategoryName(normalizedName));
+            subcategoryRepository.saveAll(subcategories);
+        }
+        redirectAttributes.addFlashAttribute("successMessage",
+                "Category updated. Existing expense and budget history keeps its saved category name.");
+        return "redirect:/categories";
+    }
+
+    @PostMapping("/categories/subcategories")
+    public String addSubcategory(@RequestParam String categoryName,
+                                 @RequestParam String name,
+                                 Authentication authentication,
+                                 RedirectAttributes redirectAttributes) {
+        String ownerSubject = getOwnerSubject(authentication);
+        String normalizedName = name == null ? "" : name.trim();
+        String normalizedCategory = getCategoryNames(ownerSubject).stream()
+                .filter(category -> category.equalsIgnoreCase(categoryName == null ? "" : categoryName.trim()))
+                .findFirst().orElse(null);
+        if (normalizedCategory == null) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Choose a valid parent category.");
+            return "redirect:/categories";
+        }
+        if (normalizedName.isBlank() || normalizedName.length() > 60) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Enter a subcategory name up to 60 characters long.");
+            return "redirect:/categories";
+        }
+        if (isDefaultSubcategory(normalizedCategory, normalizedName)
+                || subcategoryRepository != null
+                && subcategoryRepository.existsByOwnerSubjectAndCategoryNameIgnoreCaseAndNameIgnoreCase(
+                        ownerSubject, normalizedCategory, normalizedName)) {
+            redirectAttributes.addFlashAttribute("errorMessage", "That subcategory already exists under this category.");
+            return "redirect:/categories";
+        }
+        if (subcategoryRepository == null) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Subcategory storage is unavailable.");
+            return "redirect:/categories";
+        }
+        ExpenseSubcategory subcategory = new ExpenseSubcategory();
+        subcategory.setName(normalizedName);
+        subcategory.setCategoryName(normalizedCategory);
+        subcategory.setOwnerSubject(ownerSubject);
+        subcategoryRepository.save(subcategory);
+        redirectAttributes.addFlashAttribute("successMessage", "Subcategory added successfully.");
+        return "redirect:/categories";
+    }
+
+    @PostMapping("/categories/subcategories/{id}/delete")
+    public String deleteSubcategory(@PathVariable Long id,
+                                    Authentication authentication,
+                                    RedirectAttributes redirectAttributes) {
+        String ownerSubject = getOwnerSubject(authentication);
+        ExpenseSubcategory subcategory = subcategoryRepository == null
+                ? null : subcategoryRepository.findById(id).orElse(null);
+        if (subcategory == null || !ownerSubject.equals(subcategory.getOwnerSubject())) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Subcategory not found or you do not have permission to delete it.");
+            return "redirect:/categories";
+        }
+        subcategoryRepository.delete(subcategory);
+        redirectAttributes.addFlashAttribute("successMessage", "Subcategory deleted. Existing expense history is preserved.");
+        return "redirect:/categories";
+    }
+
+    @PostMapping("/categories/subcategories/{id}/edit")
+    public String editSubcategory(@PathVariable Long id,
+                                  @RequestParam String name,
+                                  Authentication authentication,
+                                  RedirectAttributes redirectAttributes) {
+        String ownerSubject = getOwnerSubject(authentication);
+        ExpenseSubcategory subcategory = subcategoryRepository == null
+                ? null : subcategoryRepository.findById(id).orElse(null);
+        if (subcategory == null || !ownerSubject.equals(subcategory.getOwnerSubject())) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Subcategory not found or you do not have permission to edit it.");
+            return "redirect:/categories";
+        }
+        String normalizedName = name == null ? "" : name.trim();
+        if (normalizedName.isBlank() || normalizedName.length() > 60) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Enter a subcategory name up to 60 characters long.");
+            return "redirect:/categories";
+        }
+        if (isDefaultSubcategory(subcategory.getCategoryName(), normalizedName)
+                || subcategoryRepository.findByOwnerSubjectAndCategoryNameIgnoreCaseOrderByNameAsc(
+                                ownerSubject, subcategory.getCategoryName()).stream()
+                        .anyMatch(item -> !item.getId().equals(id)
+                                && item.getName().equalsIgnoreCase(normalizedName))) {
+            redirectAttributes.addFlashAttribute("errorMessage", "That subcategory already exists under this category.");
+            return "redirect:/categories";
+        }
+        subcategory.setName(normalizedName);
+        subcategoryRepository.save(subcategory);
+        redirectAttributes.addFlashAttribute("successMessage", "Subcategory updated successfully.");
+        return "redirect:/categories";
+    }
+
     @PostMapping("/categories/{id}/delete")
     public String deleteCategory(@PathVariable Long id,
                                  Authentication authentication,
@@ -229,6 +390,9 @@ public class ExpenseController {
         if (category == null || !ownerSubject.equals(category.getOwnerSubject())) {
             redirectAttributes.addFlashAttribute("errorMessage", "Category not found or you do not have permission to delete it.");
             return "redirect:/categories";
+        }
+        if (subcategoryRepository != null) {
+            subcategoryRepository.deleteByOwnerSubjectAndCategoryNameIgnoreCase(ownerSubject, category.getName());
         }
         categoryRepository.delete(category);
         redirectAttributes.addFlashAttribute("successMessage", "Category deleted. Existing expenses keep their saved category name.");
@@ -249,6 +413,7 @@ public class ExpenseController {
         model.addAttribute("projectNames",
                 getWritableProjectNames(savedProjects, ownerSubject, getUserEmail(authentication)));
         model.addAttribute("categories", getCategoryNames(ownerSubject));
+        model.addAttribute("subcategoryOptions", getSubcategoryOptions(ownerSubject));
         model.addAttribute("budgetCategories", getBudgetCategoryNames(ownerSubject, savedProjects));
         model.addAttribute("projectCards", projectCards(ownerSubject, getUserEmail(authentication)));
         model.addAttribute("currentOwnerSubject", ownerSubject);
@@ -276,6 +441,7 @@ public class ExpenseController {
             model.addAttribute("projectNames",
                     getWritableProjectNames(savedProjects, ownerSubject, getUserEmail(authentication)));
             model.addAttribute("categories", getCategoryNames(ownerSubject));
+            model.addAttribute("subcategoryOptions", getSubcategoryOptions(ownerSubject));
             model.addAttribute("budgetCategories", getBudgetCategoryNames(
                     ownerSubject, savedProjects));
             model.addAttribute("projectCards", projectCards(ownerSubject, getUserEmail(authentication)));
@@ -381,6 +547,52 @@ public class ExpenseController {
                 .forEach(expense -> spentByCategory.merge(
                         expense.getCategory(), expense.getAmount(), BigDecimal::add));
 
+        Map<String, Map<String, BigDecimal>> spentByCategoryAndSubcategory =
+                new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        projectExpenses.stream()
+                .filter(expense -> expense.getCategory() != null)
+                .forEach(expense -> spentByCategoryAndSubcategory
+                        .computeIfAbsent(expense.getCategory(),
+                                key -> new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER))
+                        .merge(expense.getSubcategory() == null || expense.getSubcategory().isBlank()
+                                        ? "Unassigned" : expense.getSubcategory(),
+                                expense.getAmount(), BigDecimal::add));
+        Map<String, Map<String, BigDecimal>> budgetByCategoryAndSubcategory =
+                new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        itemsByCategory.forEach((categoryName, items) -> items.forEach(item ->
+                budgetByCategoryAndSubcategory
+                        .computeIfAbsent(categoryName,
+                                key -> new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER))
+                        .merge(item.getSubcategory() == null || item.getSubcategory().isBlank()
+                                        ? "Unassigned" : item.getSubcategory(),
+                                item.getAmount(), BigDecimal::add)));
+
+        java.util.Set<String> subcategoryCategoryNames =
+                new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        subcategoryCategoryNames.addAll(spentByCategoryAndSubcategory.keySet());
+        subcategoryCategoryNames.addAll(budgetByCategoryAndSubcategory.keySet());
+        List<Map<String, Object>> subcategoryBudgetRows = new java.util.ArrayList<>();
+        for (String categoryName : subcategoryCategoryNames) {
+            Map<String, BigDecimal> spentBySubcategory =
+                    spentByCategoryAndSubcategory.getOrDefault(categoryName, Map.of());
+            Map<String, BigDecimal> budgetBySubcategory =
+                    budgetByCategoryAndSubcategory.getOrDefault(categoryName, Map.of());
+            java.util.Set<String> subcategoryNames = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            subcategoryNames.addAll(spentBySubcategory.keySet());
+            subcategoryNames.addAll(budgetBySubcategory.keySet());
+            for (String subcategoryName : subcategoryNames) {
+                BigDecimal spent = spentBySubcategory.getOrDefault(subcategoryName, BigDecimal.ZERO);
+                BigDecimal amount = budgetBySubcategory.get(subcategoryName);
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("category", categoryName);
+                row.put("subcategory", subcategoryName);
+                row.put("spent", spent);
+                row.put("amount", amount);
+                row.put("remaining", amount == null ? null : amount.subtract(spent));
+                subcategoryBudgetRows.add(row);
+            }
+        }
+
         java.util.Set<String> budgetCategoryNames = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         budgetCategoryNames.addAll(getBudgetCategoryNames(ownerSubject, List.of(project)));
         budgetCategoryNames.addAll(spentByCategory.keySet());
@@ -418,6 +630,8 @@ public class ExpenseController {
         model.addAttribute("ownerImageUrl", getUserImage(authentication));
         model.addAttribute("project", project);
         model.addAttribute("budgetRows", budgetRows);
+        model.addAttribute("subcategoryBudgetRows", subcategoryBudgetRows);
+        model.addAttribute("subcategoryOptions", getSubcategoryOptions(ownerSubject));
         model.addAttribute("budgetTotal", budgetTotal);
         model.addAttribute("totalSpent", totalSpent);
         model.addAttribute("budgetRemaining", budgetTotal.subtract(totalSpent));
@@ -430,8 +644,30 @@ public class ExpenseController {
                                          @RequestParam String category,
                                          @RequestParam(required = false) List<String> itemName,
                                          @RequestParam(required = false) List<String> itemAmount,
+                                         @RequestParam(required = false) List<String> itemSubcategorySelection,
                                          Authentication authentication,
                                          RedirectAttributes redirectAttributes) {
+        return saveProjectBudgetItemsInternal(id, category, itemName, itemAmount, itemSubcategorySelection,
+                authentication, redirectAttributes);
+    }
+
+    public String saveProjectBudgetItems(Long id,
+                                         String category,
+                                         List<String> itemName,
+                                         List<String> itemAmount,
+                                         Authentication authentication,
+                                         RedirectAttributes redirectAttributes) {
+        return saveProjectBudgetItemsInternal(id, category, itemName, itemAmount, null,
+                authentication, redirectAttributes);
+    }
+
+    private String saveProjectBudgetItemsInternal(Long id,
+                                                  String category,
+                                                  List<String> itemName,
+                                                  List<String> itemAmount,
+                                                  List<String> itemSubcategorySelection,
+                                                  Authentication authentication,
+                                                  RedirectAttributes redirectAttributes) {
         String ownerSubject = getOwnerSubject(authentication);
         Project project = projectRepository.findById(id).orElse(null);
         if (project == null || !ownerSubject.equals(project.getOwnerSubject())) {
@@ -467,7 +703,10 @@ public class ExpenseController {
 
         List<String> names = itemName == null ? List.of() : itemName;
         List<String> amounts = itemAmount == null ? List.of() : itemAmount;
-        if (names.size() != amounts.size()) {
+        List<String> subcategorySelections = itemSubcategorySelection == null
+                ? java.util.Collections.nCopies(names.size(), "")
+                : itemSubcategorySelection;
+        if (names.size() != amounts.size() || names.size() != subcategorySelections.size()) {
             redirectAttributes.addFlashAttribute("errorMessage", "Budget items were incomplete. Please try again.");
             return budgetPage;
         }
@@ -476,12 +715,23 @@ public class ExpenseController {
         for (int index = 0; index < names.size(); index++) {
             String name = names.get(index) == null ? "" : names.get(index).trim();
             String amountText = amounts.get(index) == null ? "" : amounts.get(index).trim();
-            if (name.isEmpty() && amountText.isEmpty()) {
+            String subcategorySelection = subcategorySelections.get(index) == null
+                    ? "" : subcategorySelections.get(index).trim();
+            if (name.isEmpty() && amountText.isEmpty() && subcategorySelection.isEmpty()) {
                 continue;
             }
             if (name.isEmpty() || name.length() > 120 || amountText.isEmpty()) {
                 redirectAttributes.addFlashAttribute("errorMessage",
                         "Each budget item needs a name and a valid amount. Item names must be 120 characters or fewer.");
+                return budgetPage;
+            }
+            Map<String, Object> selectedSubcategory = subcategorySelection.isEmpty()
+                    ? null : findSubcategoryOption(ownerSubject, subcategorySelection);
+            if (subcategorySelection.length() > 0
+                    && (selectedSubcategory == null
+                    || !categoryName.equalsIgnoreCase((String) selectedSubcategory.get("category")))) {
+                redirectAttributes.addFlashAttribute("errorMessage",
+                        "Choose a valid subcategory for this category.");
                 return budgetPage;
             }
             try {
@@ -493,6 +743,8 @@ public class ExpenseController {
                 ProjectCategoryBudgetItem item = new ProjectCategoryBudgetItem();
                 item.setProjectId(id);
                 item.setCategory(categoryName);
+                item.setSubcategory(selectedSubcategory == null
+                        ? null : (String) selectedSubcategory.get("name"));
                 item.setItemName(name);
                 item.setAmount(itemValue);
                 items.add(item);
@@ -770,18 +1022,24 @@ public class ExpenseController {
                              RedirectAttributes redirectAttributes,
                              Model model,
                              Authentication authentication,
-                             @RequestParam(defaultValue = "false") boolean fromProject) {
+                             @RequestParam(defaultValue = "false") boolean fromProject,
+                             @RequestParam(required = false) String subcategorySelection) {
         if (expense.getProjectName() == null || expense.getProjectName().isBlank()) {
             bindingResult.rejectValue("projectName", "project.required", "Project is required");
         } else {
             expense.setProjectName(expense.getProjectName().trim());
         }
         String ownerSubject = getOwnerSubject(authentication);
-        if (expense.getCategory() == null || !getCategoryNames(ownerSubject).contains(expense.getCategory())) {
-            bindingResult.rejectValue("category", "category.invalid", "Choose a valid category");
+        Map<String, Object> selectedSubcategory = findSubcategoryOption(ownerSubject, subcategorySelection);
+        if (selectedSubcategory == null) {
+            bindingResult.rejectValue("subcategory", "subcategory.invalid", "Choose a valid subcategory");
+        } else {
+            expense.setCategory((String) selectedSubcategory.get("category"));
+            expense.setSubcategory((String) selectedSubcategory.get("name"));
         }
         if (bindingResult.hasErrors()) {
             model.addAttribute("username", getUsername(authentication));
+            model.addAttribute("selectedSubcategorySelection", subcategorySelection == null ? "" : subcategorySelection);
             if (fromProject) {
                 List<Project> savedProjects = getVisibleProjects(ownerSubject, getUserEmail(authentication));
                 model.addAttribute("project", new Project());
@@ -789,6 +1047,7 @@ public class ExpenseController {
                 model.addAttribute("projectNames",
                         getWritableProjectNames(savedProjects, ownerSubject, getUserEmail(authentication)));
                 model.addAttribute("categories", getCategoryNames(ownerSubject));
+                model.addAttribute("subcategoryOptions", getSubcategoryOptions(ownerSubject));
                 model.addAttribute("budgetCategories", getBudgetCategoryNames(ownerSubject, savedProjects));
                 model.addAttribute("projectCards", projectCards(ownerSubject, getUserEmail(authentication)));
                 model.addAttribute("currentOwnerSubject", ownerSubject);
@@ -807,6 +1066,7 @@ public class ExpenseController {
             model.addAttribute("projectNames",
                     getWritableProjectNames(visibleProjects, ownerSubject, getUserEmail(authentication)));
             model.addAttribute("categories", getCategoryNames(ownerSubject));
+            model.addAttribute("subcategoryOptions", getSubcategoryOptions(ownerSubject));
             model.addAttribute("selectedProject", "");
             model.addAttribute("total", expenses.stream()
                     .map(Expense::getAmount)
@@ -859,10 +1119,20 @@ public class ExpenseController {
             return "redirect:/expenses";
         }
 
-        String category = updatedExpense.getCategory() == null ? "" : updatedExpense.getCategory().trim();
-        if (bindingResult.hasErrors()
-                || !getCategoryNames(ownerSubject).contains(category)) {
-            redirectAttributes.addFlashAttribute("errorMessage", "Enter valid expense details and choose a valid category.");
+        String category = existingExpense.getCategory();
+        String subcategory = existingExpense.getSubcategory();
+        String selection = updatedExpense.getSubcategorySelection();
+        if (selection != null && !selection.isBlank()) {
+            Map<String, Object> selectedSubcategory = findSubcategoryOption(ownerSubject, selection);
+            if (selectedSubcategory == null) {
+                redirectAttributes.addFlashAttribute("errorMessage", "Choose a valid subcategory.");
+                return redirectToProjectExpenses(existingExpense, redirectAttributes);
+            }
+            category = (String) selectedSubcategory.get("category");
+            subcategory = (String) selectedSubcategory.get("name");
+        }
+        if (bindingResult.hasErrors()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Enter valid expense details.");
             return redirectToProjectExpenses(existingExpense, redirectAttributes);
         }
 
@@ -870,6 +1140,7 @@ public class ExpenseController {
         existingExpense.setAmount(updatedExpense.getAmount());
         existingExpense.setParticulars(updatedExpense.getParticulars().trim());
         existingExpense.setCategory(category);
+        existingExpense.setSubcategory(subcategory);
         expenseRepository.save(existingExpense);
         redirectAttributes.addFlashAttribute("successMessage", "Expense updated successfully.");
         return redirectToProjectExpenses(existingExpense, redirectAttributes);
@@ -892,12 +1163,105 @@ public class ExpenseController {
         return redirectToProjectExpenses(expense, redirectAttributes);
     }
 
+    private List<Map<String, Object>> buildCategoryManagementGroups(String ownerSubject,
+                                                                      List<ExpenseCategory> customCategories) {
+        Map<String, ExpenseCategory> customByName = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        customCategories.stream()
+                .filter(category -> DEFAULT_CATEGORIES.stream()
+                        .noneMatch(defaultName -> defaultName.equalsIgnoreCase(category.getName())))
+                .forEach(category -> customByName.putIfAbsent(category.getName(), category));
+        Map<String, List<ExpenseSubcategory>> subcategoriesByCategory = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if (subcategoryRepository != null) {
+            subcategoryRepository.findByOwnerSubjectOrderByCategoryNameAscNameAsc(ownerSubject)
+                    .forEach(subcategory -> subcategoriesByCategory
+                            .computeIfAbsent(subcategory.getCategoryName(), ignored -> new java.util.ArrayList<>())
+                            .add(subcategory));
+        }
+        return getCategoryNames(ownerSubject).stream().map(categoryName -> {
+            Map<String, Object> group = new LinkedHashMap<>();
+            group.put("name", categoryName);
+            ExpenseCategory custom = customByName.get(categoryName);
+            group.put("custom", custom != null);
+            group.put("id", custom == null ? null : custom.getId());
+            List<Map<String, Object>> subcategories = new java.util.ArrayList<>();
+            Set<String> seenSubcategoryNames = new java.util.LinkedHashSet<>();
+            defaultSubcategoryNames(categoryName).forEach(defaultName -> {
+                seenSubcategoryNames.add(normalizeComparableName(defaultName));
+                subcategories.add(Map.of("name", defaultName, "builtIn", true));
+            });
+            subcategoriesByCategory.getOrDefault(categoryName, List.of()).stream()
+                    .sorted(Comparator.comparing(ExpenseSubcategory::getName, String.CASE_INSENSITIVE_ORDER))
+                    .forEach(item -> {
+                        if (seenSubcategoryNames.add(normalizeComparableName(item.getName()))) {
+                            subcategories.add(Map.of(
+                                    "name", item.getName(), "builtIn", false, "id", item.getId()));
+                        }
+                    });
+            group.put("subcategories", subcategories);
+            return group;
+        }).toList();
+    }
+
+    private List<Map<String, Object>> getSubcategoryOptions(String ownerSubject) {
+        List<ExpenseCategory> customCategories = categoryRepository.findByOwnerSubjectOrderByNameAsc(ownerSubject);
+        List<Map<String, Object>> options = new java.util.ArrayList<>();
+        for (Map<String, Object> group : buildCategoryManagementGroups(ownerSubject, customCategories)) {
+            String categoryName = (String) group.get("name");
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> subcategories = (List<Map<String, Object>>) group.get("subcategories");
+            for (Map<String, Object> subcategory : subcategories) {
+                String name = (String) subcategory.get("name");
+                String value = Base64.getUrlEncoder().withoutPadding().encodeToString(
+                        (categoryName + "\n" + name).getBytes(StandardCharsets.UTF_8));
+                Map<String, Object> option = new LinkedHashMap<>();
+                option.put("value", value);
+                option.put("category", categoryName);
+                option.put("name", name);
+                option.put("label", name + " (" + categoryName + ")");
+                option.put("search", (name + " " + categoryName).toLowerCase(java.util.Locale.ROOT));
+                options.add(option);
+            }
+        }
+        options.sort(Comparator
+                .comparing((Map<String, Object> option) -> (String) option.get("name"), String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(option -> (String) option.get("category"), String.CASE_INSENSITIVE_ORDER));
+        return options;
+    }
+
+    private Map<String, Object> findSubcategoryOption(String ownerSubject, String selection) {
+        if (selection == null || selection.isBlank()) {
+            return null;
+        }
+        return getSubcategoryOptions(ownerSubject).stream()
+                .filter(option -> selection.equals(option.get("value")))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private String defaultSubcategoryName(String categoryName) {
+        return "Other-" + categoryName;
+    }
+
+    private List<String> defaultSubcategoryNames(String categoryName) {
+        List<String> names = new java.util.ArrayList<>();
+        names.add(defaultSubcategoryName(categoryName));
+        names.addAll(DEFAULT_SUBCATEGORIES.getOrDefault(categoryName, List.of()));
+        return names;
+    }
+
+    private boolean isDefaultSubcategory(String categoryName, String subcategoryName) {
+        return defaultSubcategoryNames(categoryName).stream()
+                .anyMatch(name -> name.equalsIgnoreCase(subcategoryName));
+    }
+
     private List<String> getCategoryNames(String ownerSubject) {
-        return java.util.stream.Stream.concat(
-                        DEFAULT_CATEGORIES.stream(),
-                        categoryRepository.findByOwnerSubjectOrderByNameAsc(ownerSubject).stream()
-                                .map(ExpenseCategory::getName))
-                .toList();
+        Map<String, String> uniqueNames = new LinkedHashMap<>();
+        DEFAULT_CATEGORIES.forEach(name -> uniqueNames.put(name.toLowerCase(java.util.Locale.ROOT), name));
+        categoryRepository.findByOwnerSubjectOrderByNameAsc(ownerSubject).stream()
+                .map(ExpenseCategory::getName)
+                .filter(Objects::nonNull)
+                .forEach(name -> uniqueNames.putIfAbsent(name.toLowerCase(java.util.Locale.ROOT), name));
+        return List.copyOf(uniqueNames.values());
     }
 
     private List<String> getBudgetCategoryNames(String ownerSubject, List<Project> projects) {
@@ -1073,8 +1437,7 @@ public class ExpenseController {
         @NotBlank(message = "Particulars are required")
         private String particulars;
 
-        @NotBlank(message = "Category is required")
-        private String category;
+        private String subcategorySelection;
 
         public LocalDate getExpenseDate() {
             return expenseDate;
@@ -1100,12 +1463,12 @@ public class ExpenseController {
             this.particulars = particulars;
         }
 
-        public String getCategory() {
-            return category;
+        public String getSubcategorySelection() {
+            return subcategorySelection;
         }
 
-        public void setCategory(String category) {
-            this.category = category;
+        public void setSubcategorySelection(String subcategorySelection) {
+            this.subcategorySelection = subcategorySelection;
         }
     }
 
@@ -1393,15 +1756,25 @@ public class ExpenseController {
                                         java.util.stream.Collectors.toList()))
                                 .entrySet().stream()
                                 .map(dateEntry -> {
-                                    Map<String, BigDecimal> categoryTotals = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-                                    dateEntry.getValue().forEach(expense -> categoryTotals.merge(
-                                            expense.getCategory() == null || expense.getCategory().isBlank()
-                                                    ? "Uncategorized" : expense.getCategory(),
-                                            expense.getAmount(), BigDecimal::add));
-                                    List<Map<String, Object>> details = categoryTotals.entrySet().stream()
-                                            .map(categoryEntry -> Map.<String, Object>of(
-                                                    "category", categoryEntry.getKey(),
-                                                    "amount", categoryEntry.getValue()))
+                                    Map<String, Map<String, BigDecimal>> totalsByCategoryAndSubcategory =
+                                            new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+                                    dateEntry.getValue().forEach(expense -> {
+                                        String categoryName = expense.getCategory() == null || expense.getCategory().isBlank()
+                                                ? "Uncategorized" : expense.getCategory();
+                                        String subcategoryName = expense.getSubcategory() == null
+                                                || expense.getSubcategory().isBlank()
+                                                ? "Unspecified" : expense.getSubcategory();
+                                        totalsByCategoryAndSubcategory
+                                                .computeIfAbsent(categoryName,
+                                                        ignored -> new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER))
+                                                .merge(subcategoryName, expense.getAmount(), BigDecimal::add);
+                                    });
+                                    List<Map<String, Object>> details = totalsByCategoryAndSubcategory.entrySet().stream()
+                                            .flatMap(categoryEntry -> categoryEntry.getValue().entrySet().stream()
+                                                    .map(subcategoryEntry -> Map.<String, Object>of(
+                                                            "category", categoryEntry.getKey(),
+                                                            "subcategory", subcategoryEntry.getKey(),
+                                                            "amount", subcategoryEntry.getValue())))
                                             .toList();
                                     BigDecimal dateTotal = dateEntry.getValue().stream()
                                             .map(Expense::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);

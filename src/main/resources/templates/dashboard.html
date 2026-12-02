@@ -144,7 +144,11 @@
                     <td th:text="${entry.projectName}"></td>
                     <td th:text="${#temporals.format(entry.expenseDate, 'dd MMM yyyy')}"></td>
                     <td th:text="${entry.particulars}"></td>
-                    <td><span class="badge text-bg-secondary" th:text="${entry.category}"></span></td>
+                    <td>
+                        <span class="badge text-bg-secondary" th:text="${entry.category}"></span>
+                        <div class="small text-muted mt-1"
+                             th:text="${entry.subcategory == null or #strings.isEmpty(entry.subcategory) ? 'Unspecified' : entry.subcategory}">Unspecified</div>
+                    </td>
                     <td class="text-center">
                         <img th:if="${entry.ownerSubject != null and userProfileImages[entry.ownerSubject] != null}"
                              th:src="${userProfileImages[entry.ownerSubject]}"

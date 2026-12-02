@@ -119,7 +119,11 @@
                 <td th:text="${entry.projectName}"></td>
                 <td th:text="${#temporals.format(entry.expenseDate, 'dd MMM yyyy')}"></td>
                 <td th:text="${entry.particulars}"></td>
-                <td><span class="badge text-bg-secondary" th:text="${entry.category}"></span></td>
+                <td>
+                    <span class="badge text-bg-secondary" th:text="${entry.category}"></span>
+                    <div class="small text-muted mt-1"
+                         th:text="${entry.subcategory == null or #strings.isEmpty(entry.subcategory) ? 'Unspecified' : entry.subcategory}">Unspecified</div>
+                </td>
                 <td class="text-center">
                     <img th:if="${entry.ownerSubject != null and userProfileImages[entry.ownerSubject] != null}"
                          th:src="${userProfileImages[entry.ownerSubject]}"
@@ -142,6 +146,7 @@
                                 th:data-expense-amount="${entry.amount}"
                                 th:data-expense-particulars="${entry.particulars}"
                                 th:data-expense-category="${entry.category}"
+                                th:data-expense-subcategory="${entry.subcategory}"
                                 aria-label="Edit expense">Edit</button>
                         <form method="post" class="expense-delete-form"
                               th:action="@{/expenses/{id}/delete(id=${entry.id})}"
@@ -191,7 +196,13 @@
             document.getElementById('editExpenseDate').value = button.dataset.expenseDate;
             document.getElementById('editExpenseAmount').value = button.dataset.expenseAmount;
             document.getElementById('editExpenseParticulars').value = button.dataset.expenseParticulars;
-            document.getElementById('editExpenseCategory').value = button.dataset.expenseCategory;
+            const subcategorySelect = document.getElementById('editExpenseSubcategory');
+            Array.from(subcategorySelect.options).forEach(option => { option.hidden = false; });
+            const savedSubcategory = Array.from(subcategorySelect.options).find(option =>
+                option.dataset.parentCategory === button.dataset.expenseCategory
+                && option.dataset.subcategoryName === button.dataset.expenseSubcategory);
+            subcategorySelect.value = savedSubcategory ? savedSubcategory.value : '';
+            subcategorySelect.dispatchEvent(new Event('change', { bubbles: true }));
         });
     });
     editExpenseForm.addEventListener('submit', (event) => {

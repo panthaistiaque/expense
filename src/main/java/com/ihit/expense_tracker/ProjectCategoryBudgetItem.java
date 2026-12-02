@@ -26,6 +26,10 @@ public class ProjectCategoryBudgetItem {
     @Column(nullable = false)
     private String category;
 
+    @Size(max = 60)
+    @Column(length = 60)
+    private String subcategory;
+
     @NotBlank
     @Size(max = 120)
     @Column(nullable = false, length = 120)
@@ -54,6 +58,14 @@ public class ProjectCategoryBudgetItem {
 
     public void setCategory(String category) {
         this.category = category;
+    }
+
+    public String getSubcategory() {
+        return subcategory;
+    }
+
+    public void setSubcategory(String subcategory) {
+        this.subcategory = subcategory;
     }
 
     public String getItemName() {

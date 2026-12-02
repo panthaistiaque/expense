@@ -12,6 +12,12 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body pt-0">
+                <div class="btn-group mb-3 project-report-modes" role="group" aria-label="Report detail level">
+                    <button type="button" class="btn btn-outline-primary active" data-report-mode="category"
+                            aria-pressed="true">Category report</button>
+                    <button type="button" class="btn btn-outline-primary" data-report-mode="detailed"
+                            aria-pressed="false">Category + subcategory</button>
+                </div>
                 <div class="table-responsive border rounded-3">
                     <table class="table table-hover align-middle mb-0" style="table-layout: fixed">
                         <colgroup>
@@ -70,7 +76,8 @@
             }
             #projectReportModal .modal-content { border: 0 !important; box-shadow: none !important; }
             #projectReportModal .btn-close,
-            #projectReportModal .modal-footer { display: none !important; }
+            #projectReportModal .modal-footer,
+            #projectReportModal .project-report-modes { display: none !important; }
             #projectReportModal .modal-body { overflow: visible !important; }
             #projectReportModal table { width: 100% !important; border-collapse: collapse !important; }
             #projectReportModal th, #projectReportModal td { border: 1px solid #777 !important; }

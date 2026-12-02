@@ -57,49 +57,169 @@
     </div>
 
     <div class="card mb-4">
-        <div class="card-body">
-            <h2 class="h5 mb-3">Add a category</h2>
-            <form th:action="@{/categories}" th:object="${category}" method="post" class="row g-3 align-items-end">
-                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-                <div class="col-md-8">
-                    <label for="categoryName" class="form-label">Category name</label>
-                    <input type="text" class="form-control" th:field="*{name}" id="categoryName" maxlength="60" placeholder="e.g. Office supplies" required>
-                </div>
-                <div class="col-md-4">
-                    <button type="submit" class="btn btn-primary w-100">Add Category</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <div class="card mb-4">
-        <div class="card-body">
-            <h2 class="h5 mb-3">Built-in categories</h2>
-            <div class="d-flex flex-wrap gap-2">
-                <span class="badge rounded-pill text-bg-light border px-3 py-2" th:each="name : ${defaultCategories}" th:text="${name}">Food</span>
+        <div class="card-body d-flex justify-content-between align-items-center gap-3">
+            <div>
+                <h2 class="h5 mb-1">Add a category</h2>
+                <p class="text-muted small mb-0">Create a new parent category and its default subcategory.</p>
             </div>
+            <button type="button" class="btn btn-primary text-nowrap"
+                    data-bs-toggle="modal" data-bs-target="#addCategoryModal">Add category</button>
         </div>
     </div>
 
     <div class="card overflow-hidden">
         <div class="card-header bg-white py-3">
-            <h2 class="h5 mb-0">Your categories</h2>
+            <h2 class="h5 mb-1">Categories and subcategories</h2>
+            <p class="text-muted small mb-0">Each category has a protected default subcategory. Add or remove custom subcategories here.</p>
         </div>
-        <div class="list-group list-group-flush">
-            <div th:if="${#lists.isEmpty(customCategories)}" class="list-group-item text-center text-muted py-4">
-                No custom categories yet.
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                <tr>
+                    <th scope="col" style="min-width: 190px">Category</th>
+                    <th scope="col" style="min-width: 220px">Subcategory</th>
+                    <th scope="col" style="min-width: 170px">Actions</th>
+                </tr>
+                </thead>
+                <tbody th:each="group, groupStat : ${categoryGroups}">
+                <tr th:each="subcategory, subcategoryStat : ${group.subcategories}">
+                    <td th:if="${subcategoryStat.first}" th:rowspan="${#lists.size(group.subcategories)}">
+                        <div class="fw-semibold" th:text="${group.name}">Food</div>
+                        <span class="small text-muted" th:text="${group.custom ? 'Custom category' : 'Built-in category'}">Built-in category</span>
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                    data-bs-toggle="modal" data-bs-target="#addSubcategoryModal"
+                                    th:data-category-name="${group.name}">+ Subcategory</button>
+                            <button th:if="${group.custom}" type="button" class="btn btn-sm btn-outline-secondary"
+                                    data-bs-toggle="modal" data-bs-target="#editCategoryModal"
+                                    th:data-category-id="${group.id}" th:data-category-name="${group.name}">Edit</button>
+                            <form th:if="${group.custom}" th:action="@{/categories/{id}/delete(id=${group.id})}" method="post" class="m-0"
+                                  onsubmit="return confirm('Delete this category and its subcategories? Existing expenses keep their saved category name.');">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        </div>
+                    </td>
+                    <td>
+                        <span th:text="${subcategory.name}">Other-Food</span>
+                        <span th:if="${subcategory.builtIn}" class="badge text-bg-light border ms-1">Default</span>
+                    </td>
+                    <td>
+                        <div th:if="${!subcategory.builtIn}" class="d-flex gap-1">
+                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    data-bs-toggle="modal" data-bs-target="#addSubcategoryModal"
+                                    th:data-subcategory-id="${subcategory.id}"
+                                    th:data-category-name="${group.name}"
+                                    th:data-subcategory-name="${subcategory.name}">Edit</button>
+                            <form th:action="@{/categories/subcategories/{id}/delete(id=${subcategory.id})}"
+                                  method="post" class="m-0" onsubmit="return confirm('Delete this subcategory? Existing expense history is preserved.');">
+                                <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                            </form>
+                        </div>
+                        <span th:if="${subcategory.builtIn}" class="small text-muted">Protected default</span>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="modal fade" id="addCategoryModal" tabindex="-1" aria-labelledby="addCategoryModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form th:action="@{/categories}" method="post">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="addCategoryModalTitle">Add category</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                        <label for="newCategoryName" class="form-label">Category name</label>
+                        <input type="text" class="form-control" id="newCategoryName" name="name" maxlength="60"
+                               placeholder="e.g. Office supplies" required>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save category</button>
+                    </div>
+                </form>
             </div>
-            <div th:each="item : ${customCategories}" class="list-group-item d-flex justify-content-between align-items-center">
-                <span th:text="${item.name}">Category</span>
-                <form th:action="@{/categories/{id}/delete(id=${item.id})}" method="post" class="m-0"
-                      onsubmit="return confirm('Delete this category? Existing expenses will keep their saved category name.');">
-                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
-                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+        </div>
+    </div>
+
+    <div class="modal fade" id="addSubcategoryModal" tabindex="-1" aria-labelledby="addSubcategoryModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form id="addSubcategoryForm" th:action="@{/categories/subcategories}" method="post">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="addSubcategoryModalTitle">Add subcategory</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                        <input type="hidden" id="subcategoryParentName" name="categoryName">
+                        <label for="newSubcategoryName" class="form-label">Subcategory name</label>
+                        <input type="text" class="form-control" id="newSubcategoryName" name="name" maxlength="60"
+                               placeholder="e.g. Groceries" required>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="saveSubcategoryButton">Save subcategory</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="editCategoryModal" tabindex="-1" aria-labelledby="editCategoryModalTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form id="editCategoryForm" method="post">
+                    <div class="modal-header">
+                        <h2 class="modal-title fs-5" id="editCategoryModalTitle">Edit category</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                        <label for="editCategoryName" class="form-label">Category name</label>
+                        <input type="text" class="form-control" id="editCategoryName" name="name" maxlength="60" required>
+                        <div class="form-text">Existing expense and budget history keeps the saved category name.</div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save changes</button>
+                    </div>
                 </form>
             </div>
         </div>
     </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+<script>
+    document.querySelectorAll('[data-bs-target="#addSubcategoryModal"]').forEach(button => {
+        button.addEventListener('click', () => {
+            const categoryName = button.dataset.categoryName || '';
+            const subcategoryId = button.dataset.subcategoryId;
+            const form = document.getElementById('addSubcategoryForm');
+            form.action = subcategoryId
+                ? `/categories/subcategories/${encodeURIComponent(subcategoryId)}/edit`
+                : '/categories/subcategories';
+            document.getElementById('subcategoryParentName').value = categoryName;
+            document.getElementById('addSubcategoryModalTitle').textContent = subcategoryId
+                ? `Edit subcategory in ${categoryName}` : `Add subcategory to ${categoryName}`;
+            document.getElementById('newSubcategoryName').value = button.dataset.subcategoryName || '';
+            document.getElementById('saveSubcategoryButton').textContent = subcategoryId
+                ? 'Save changes' : 'Save subcategory';
+        });
+    });
+    document.querySelectorAll('[data-bs-target="#editCategoryModal"]').forEach(button => {
+        button.addEventListener('click', () => {
+            const id = button.dataset.categoryId;
+            document.getElementById('editCategoryForm').action = `/categories/${encodeURIComponent(id)}/edit`;
+            document.getElementById('editCategoryName').value = button.dataset.categoryName || '';
+        });
+    });
+</script>
 </body>
 </html>

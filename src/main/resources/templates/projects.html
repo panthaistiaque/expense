@@ -300,7 +300,9 @@
                         <div class="project-report-row" th:each="reportRow : ${entry.reportRows}"
                              th:data-report-date="${reportRow.date}" th:data-report-total="${reportRow.total}">
                             <span class="project-report-category" th:each="detail : ${reportRow.details}"
-                                  th:data-category="${detail.category}" th:data-amount="${detail.amount}"></span>
+                                  th:data-category="${detail.category}"
+                                  th:data-subcategory="${detail.subcategory}"
+                                  th:data-amount="${detail.amount}"></span>
                         </div>
                     </div>
                     <div class="d-none project-deposit-data">
@@ -788,45 +790,85 @@
         });
     });
 
+    let activeProjectReportRows = [];
+    let activeProjectReportTotal = 0;
+    let activeProjectReportMode = 'category';
+    const renderProjectReport = () => {
+        const reportRows = document.getElementById('projectReportRows');
+        reportRows.replaceChildren();
+        const reportDateFormat = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+        activeProjectReportRows.forEach((sourceRow, index) => {
+            const row = document.createElement('tr');
+            const serialCell = document.createElement('td');
+            serialCell.textContent = String(index + 1);
+            const dateCell = document.createElement('td');
+            const [year, month, day] = sourceRow.dataset.reportDate.split('-').map(Number);
+            dateCell.textContent = reportDateFormat.format(new Date(year, month - 1, day));
+            const detailsCell = document.createElement('td');
+            const categoryTotals = new Map();
+            sourceRow.querySelectorAll('.project-report-category').forEach(detail => {
+                const category = detail.dataset.category;
+                if (!categoryTotals.has(category)) categoryTotals.set(category, { total: 0, subcategories: [] });
+                const group = categoryTotals.get(category);
+                const amount = Number(detail.dataset.amount) || 0;
+                group.total += amount;
+                group.subcategories.push({ name: detail.dataset.subcategory, amount });
+            });
+            categoryTotals.forEach((group, category) => {
+                const categoryLine = document.createElement('div');
+                categoryLine.className = 'd-flex justify-content-between fw-semibold';
+                const categoryName = document.createElement('span');
+                categoryName.textContent = `${category}:`;
+                const categoryAmount = document.createElement('span');
+                categoryAmount.textContent = accountingNumberFormat.format(group.total);
+                categoryLine.append(categoryName, categoryAmount);
+                detailsCell.appendChild(categoryLine);
+                if (activeProjectReportMode === 'detailed') {
+                    group.subcategories.forEach(subcategory => {
+                        const line = document.createElement('div');
+                        line.className = 'd-flex justify-content-between small ps-3';
+                        const name = document.createElement('span');
+                        name.textContent = `${subcategory.name}:`;
+                        const amount = document.createElement('span');
+                        amount.textContent = accountingNumberFormat.format(subcategory.amount);
+                        line.append(name, amount);
+                        detailsCell.appendChild(line);
+                    });
+                }
+            });
+            const dailyTotal = Number(sourceRow.dataset.reportTotal) || 0;
+            const amountCell = document.createElement('td');
+            amountCell.className = 'text-end fw-semibold';
+            amountCell.textContent = accountingNumberFormat.format(dailyTotal);
+            const percentageCell = document.createElement('td');
+            percentageCell.className = 'text-end';
+            percentageCell.textContent = `${activeProjectReportTotal > 0 ? (dailyTotal / activeProjectReportTotal * 100).toFixed(2) : '0.00'}%`;
+            row.append(serialCell, dateCell, detailsCell, amountCell, percentageCell);
+            reportRows.appendChild(row);
+        });
+        document.getElementById('projectReportTotalAmount').textContent = accountingNumberFormat.format(activeProjectReportTotal);
+        document.getElementById('projectReportTotalPercent').textContent = activeProjectReportRows.length > 0 ? '100.00%' : '0.00%';
+        document.getElementById('projectReportFooter').classList.toggle('d-none', activeProjectReportRows.length === 0);
+        document.getElementById('projectReportEmpty').classList.toggle('d-none', activeProjectReportRows.length > 0);
+    };
+    document.querySelectorAll('[data-report-mode]').forEach(button => {
+        button.addEventListener('click', () => {
+            activeProjectReportMode = button.dataset.reportMode;
+            document.querySelectorAll('[data-report-mode]').forEach(modeButton => {
+                const selected = modeButton === button;
+                modeButton.classList.toggle('active', selected);
+                modeButton.setAttribute('aria-pressed', String(selected));
+            });
+            renderProjectReport();
+        });
+    });
     document.querySelectorAll('[data-bs-target="#projectReportModal"]').forEach(button => {
         button.addEventListener('click', () => {
             const card = button.closest('.project-card');
-            const reportRows = document.getElementById('projectReportRows');
-            reportRows.replaceChildren();
             document.getElementById('projectReportTitle').textContent = `${button.dataset.projectName} report`;
-            const sourceRows = Array.from(card.querySelectorAll('.project-report-row'));
-            const reportTotal = sourceRows.reduce((sum, row) => sum + (Number(row.dataset.reportTotal) || 0), 0);
-            const reportDateFormat = new Intl.DateTimeFormat('en-GB', {
-                day: '2-digit', month: 'short', year: 'numeric'
-            });
-            sourceRows.forEach((sourceRow, index) => {
-                const row = document.createElement('tr');
-                const serialCell = document.createElement('td');
-                serialCell.textContent = String(index + 1);
-                const dateCell = document.createElement('td');
-                const [year, month, day] = sourceRow.dataset.reportDate.split('-').map(Number);
-                dateCell.textContent = reportDateFormat.format(new Date(year, month - 1, day));
-                const detailsCell = document.createElement('td');
-                sourceRow.querySelectorAll('.project-report-category').forEach(detail => {
-                    const categoryLine = document.createElement('div');
-                    categoryLine.className = 'small';
-                    categoryLine.textContent = `${detail.dataset.category}: ${accountingNumberFormat.format(Number(detail.dataset.amount) || 0)}`;
-                    detailsCell.appendChild(categoryLine);
-                });
-                const amountCell = document.createElement('td');
-                amountCell.className = 'text-end fw-semibold';
-                const dailyTotal = Number(sourceRow.dataset.reportTotal) || 0;
-                amountCell.textContent = accountingNumberFormat.format(dailyTotal);
-                const percentageCell = document.createElement('td');
-                percentageCell.className = 'text-end';
-                percentageCell.textContent = `${reportTotal > 0 ? (dailyTotal / reportTotal * 100).toFixed(2) : '0.00'}%`;
-                row.append(serialCell, dateCell, detailsCell, amountCell, percentageCell);
-                reportRows.appendChild(row);
-            });
-            document.getElementById('projectReportTotalAmount').textContent = accountingNumberFormat.format(reportTotal);
-            document.getElementById('projectReportTotalPercent').textContent = sourceRows.length > 0 ? '100.00%' : '0.00%';
-            document.getElementById('projectReportFooter').classList.toggle('d-none', sourceRows.length === 0);
-            document.getElementById('projectReportEmpty').classList.toggle('d-none', sourceRows.length > 0);
+            activeProjectReportRows = Array.from(card.querySelectorAll('.project-report-row'));
+            activeProjectReportTotal = activeProjectReportRows.reduce((sum, row) => sum + (Number(row.dataset.reportTotal) || 0), 0);
+            renderProjectReport();
         });
     });
     document.getElementById('printProjectReport').addEventListener('click', () => window.print());

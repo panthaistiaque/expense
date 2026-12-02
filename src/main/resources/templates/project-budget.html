@@ -40,7 +40,7 @@
         .empty-budget { color: #9aa4b6; }
         .justification-link { white-space: nowrap; font-size: .78rem; font-weight: 650; }
         .budget-items-box { overflow: hidden; border: 1px solid var(--line); border-radius: .9rem; background: #fff; }
-        .budget-items-table { min-width: 480px; margin-bottom: 0; font-size: .82rem; }
+        .budget-items-table { min-width: 680px; margin-bottom: 0; font-size: .82rem; }
         .budget-items-table th { padding: .6rem .75rem; color: #78849a; background: #f8f9fc; border-bottom-color: var(--line); font-size: .67rem; letter-spacing: .05em; text-transform: uppercase; }
         .budget-items-table td { padding: .45rem .75rem; border-color: #eff2f7; vertical-align: middle; }
         .budget-items-table .form-control { min-height: 36px; }
@@ -118,8 +118,8 @@
                 <div>
                     <h2 class="h6 fw-bold mb-1">Category allocations</h2>
                     <div class="small text-muted"
-                         th:text="${project.closed ? 'Saved category allocations are shown read-only.' : 'Add named items under Justification. Category and project budgets are calculated from item amounts.'}">
-                        Add named items under Justification. Category and project budgets are calculated from item amounts.
+                         th:text="${project.closed ? 'Saved category allocations are shown read-only.' : 'Choose an existing subcategory for each budget item. Category and project totals are calculated from item amounts.'}">
+                        Choose an existing subcategory for each budget item. Category and project totals are calculated from item amounts.
                     </div>
                 </div>
                 <span class="badge rounded-pill text-bg-light border" th:text="${budgetRows.size() + ' categories'}">0 categories</span>
@@ -161,13 +161,14 @@
                                     th:data-category="${row.category}"
                                     th:data-legacy-amount="${row.amount}"
                                     th:data-legacy-justification="${row.justification}">
-                                Justification
+                                Budget breakdown
                                 <span class="badge rounded-pill text-bg-light border ms-1" th:text="${row.itemCount}">0</span>
                             </button>
                             <span th:if="${project.closed}" class="small text-muted"
                                   th:text="${row.itemCount + ' saved items (read-only)'}">Read-only</span>
                             <div class="d-none budget-row-item" th:each="item : ${row.items}"
-                                 th:data-item-name="${item.itemName}" th:data-item-amount="${item.amount}"></div>
+                                 th:data-item-name="${item.itemName}" th:data-item-amount="${item.amount}"
+                                 th:data-item-subcategory="${item.subcategory}"></div>
                             <div class="d-none legacy-budget-note" th:if="${#lists.isEmpty(row.items)}"
                                  th:text="${row.justification}"></div>
                         </td>
@@ -190,6 +191,41 @@
             </div>
         </div>
 
+    <section class="budget-table-wrap mt-4">
+        <div class="p-3 border-bottom">
+            <h2 class="h6 fw-bold mb-1">Subcategory allocations</h2>
+            <div class="small text-muted">Budgeted amounts and actual spending for each expense subcategory.</div>
+        </div>
+        <div class="table-responsive border-0 rounded-0 shadow-none">
+            <table class="table table-sm table-hover align-middle budget-table mb-0">
+                <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>Subcategory</th>
+                    <th class="text-end">Spent</th>
+                    <th class="text-end">Budget</th>
+                    <th class="text-end">Remaining</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:if="${#lists.isEmpty(subcategoryBudgetRows)}">
+                    <td colspan="5" class="text-center text-muted py-4">No subcategory spending or allocations yet.</td>
+                </tr>
+                <tr th:each="row : ${subcategoryBudgetRows}">
+                    <td th:text="${row.category}">Category</td>
+                    <td th:text="${row.subcategory}">Subcategory</td>
+                    <td class="text-end" th:text="${#numbers.formatDecimal(row.spent, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+                    <td class="text-end"
+                        th:text="${row.amount == null ? '—' : #numbers.formatDecimal(row.amount, 1, 'COMMA', 2, 'POINT')}">—</td>
+                    <td class="text-end"
+                        th:classappend="${row.remaining != null and row.remaining.signum() < 0} ? 'text-danger fw-semibold' : ''"
+                        th:text="${row.remaining == null ? '—' : #numbers.formatDecimal(row.remaining, 1, 'COMMA', 2, 'POINT')}">—</td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <div th:if="${!project.closed}" class="modal fade" id="budgetItemsModal" tabindex="-1" aria-labelledby="budgetItemsModalTitle" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
             <div class="modal-content">
@@ -201,13 +237,13 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body pt-2">
-                    <p class="small text-muted">Add the items that make up this category budget. Only one row can be edited at a time; the category total is calculated from item amounts.</p>
+                    <p class="small text-muted">Assign each budget item to one of this category's existing subcategories. Category and subcategory totals are calculated from item amounts.</p>
                     <form id="budgetItemsForm" th:action="@{/projects/{id}/budget/items(id=${project.id})}" method="post">
                         <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
                         <input type="hidden" name="category" id="budgetItemCategory">
                         <div class="budget-items-box">
                             <div class="d-flex justify-content-between align-items-center p-2 border-bottom">
-                                <span class="small text-muted fw-semibold">Breakdown items</span>
+                                <span class="small text-muted fw-semibold">Subcategory budget items</span>
                                 <button type="button" class="btn btn-sm btn-outline-primary" id="addBudgetItem">
                                     + Add item
                                 </button>
@@ -215,7 +251,7 @@
                             <div class="table-responsive border-0 rounded-0 shadow-none">
                                 <table class="table table-sm table-hover align-middle budget-items-table">
                                     <thead>
-                                    <tr><th>Item</th><th class="text-end">Amount</th><th class="text-end">Actions</th></tr>
+                                    <tr><th>Subcategory</th><th>Item / reason</th><th class="text-end">Amount</th><th class="text-end">Actions</th></tr>
                                     </thead>
                                     <tbody id="budgetItemRows"></tbody>
                                 </table>
@@ -238,7 +274,8 @@
     </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
-<script th:if="${!project.closed}">
+<script th:if="${!project.closed}" th:inline="javascript">
+    const budgetSubcategoryOptions = /*[[${subcategoryOptions}]]*/ [];
     const budgetFormatter = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const itemRows = document.getElementById('budgetItemRows');
     const itemPayload = document.getElementById('budgetItemPayload');
@@ -265,9 +302,9 @@
         if (!budgetItems.length) {
             const emptyRow = document.createElement('tr');
             const emptyCell = document.createElement('td');
-            emptyCell.colSpan = 3;
+            emptyCell.colSpan = 4;
             emptyCell.className = 'text-center text-muted py-3';
-            emptyCell.textContent = 'No items added. Use “Add item” to start this category breakdown.';
+            emptyCell.textContent = 'No items added. Use “Add item” to budget an existing subcategory.';
             emptyRow.appendChild(emptyCell);
             itemRows.appendChild(emptyRow);
         }
@@ -276,6 +313,26 @@
             const row = document.createElement('tr');
             if (editingIndex === index) {
                 row.className = 'editing-row';
+                const subcategoryCell = document.createElement('td');
+                const subcategorySelect = document.createElement('select');
+                subcategorySelect.className = 'form-select form-select-sm';
+                subcategorySelect.setAttribute('aria-label', 'Budget subcategory');
+                const emptyOption = document.createElement('option');
+                emptyOption.value = '';
+                emptyOption.textContent = 'Choose subcategory';
+                subcategorySelect.appendChild(emptyOption);
+                const category = document.getElementById('budgetItemCategory').value;
+                budgetSubcategoryOptions
+                    .filter(option => option.category.toLowerCase() === category.toLowerCase())
+                    .forEach(option => {
+                        const subcategoryOption = document.createElement('option');
+                        subcategoryOption.value = option.value;
+                        subcategoryOption.textContent = option.name;
+                        subcategorySelect.appendChild(subcategoryOption);
+                    });
+                subcategorySelect.value = item.subcategorySelection || '';
+                subcategoryCell.appendChild(subcategorySelect);
+
                 const nameCell = document.createElement('td');
                 const nameInput = document.createElement('input');
                 nameInput.type = 'text';
@@ -317,7 +374,7 @@
                 cancelButton.addEventListener('click', cancelEditing);
                 actions.append(doneButton, cancelButton);
                 actionCell.appendChild(actions);
-                row.append(nameCell, amountCell, actionCell);
+                row.append(subcategoryCell, nameCell, amountCell, actionCell);
                 itemRows.appendChild(row);
                 nameInput.focus();
                 return;
@@ -349,7 +406,9 @@
             });
             actions.append(editButton, removeButton);
             actionCell.appendChild(actions);
-            row.append(nameCell, amountCell, actionCell);
+            const subcategoryCell = document.createElement('td');
+            subcategoryCell.textContent = item.subcategoryName || 'Unassigned';
+            row.append(subcategoryCell, nameCell, amountCell, actionCell);
             itemRows.appendChild(row);
         });
         updateCategoryBudgetPreview();
@@ -363,10 +422,17 @@
 
     function finishEditing(index) {
         const row = itemRows.querySelector('.editing-row');
+        const subcategorySelect = row.querySelector('select');
         const nameInput = row.querySelector('[data-edit-name]');
         const amountInput = row.querySelector('[data-edit-amount]');
         const itemName = nameInput.value.trim();
         const itemAmount = Number(amountInput.value);
+        if (isNewItem && !subcategorySelect.value) {
+            subcategorySelect.setCustomValidity('Choose a subcategory.');
+            subcategorySelect.reportValidity();
+            subcategorySelect.addEventListener('change', () => subcategorySelect.setCustomValidity(''), { once: true });
+            return;
+        }
         if (!itemName || itemName.length > 120) {
             nameInput.setCustomValidity('Enter an item name up to 120 characters.');
             nameInput.reportValidity();
@@ -377,7 +443,13 @@
             amountInput.reportValidity();
             return;
         }
-        budgetItems[index] = { name: itemName, amount: amountInput.value };
+        const selectedSubcategory = budgetSubcategoryOptions.find(option => option.value === subcategorySelect.value);
+        budgetItems[index] = {
+            name: itemName,
+            amount: amountInput.value,
+            subcategorySelection: subcategorySelect.value,
+            subcategoryName: selectedSubcategory ? selectedSubcategory.name : ''
+        };
         editingIndex = null;
         isNewItem = false;
         renderBudgetItems();
@@ -420,6 +492,10 @@
         }
         itemPayload.replaceChildren();
         budgetItems.forEach(item => {
+            const subcategoryInput = document.createElement('input');
+            subcategoryInput.type = 'hidden';
+            subcategoryInput.name = 'itemSubcategorySelection';
+            subcategoryInput.value = item.subcategorySelection || '';
             const nameInput = document.createElement('input');
             nameInput.type = 'hidden';
             nameInput.name = 'itemName';
@@ -428,7 +504,7 @@
             amountInput.type = 'hidden';
             amountInput.name = 'itemAmount';
             amountInput.value = item.amount;
-            itemPayload.append(nameInput, amountInput);
+            itemPayload.append(subcategoryInput, nameInput, amountInput);
         });
         isSavingBreakdown = true;
         showButtonSpinner(saveBreakdownButton, 'Saving breakdown...');
@@ -437,7 +513,7 @@
     document.querySelectorAll('[data-bs-target="#budgetItemsModal"]').forEach(button => {
         button.addEventListener('click', () => {
             const category = button.dataset.category;
-            document.getElementById('budgetItemsModalTitle').textContent = 'Justification - ' + category;
+            document.getElementById('budgetItemsModalTitle').textContent = 'Budget breakdown - ' + category;
             document.getElementById('budgetItemCategory').value = category;
             budgetItems = [];
             editingIndex = null;
@@ -445,17 +521,24 @@
 
             const savedItems = Array.from(button.closest('td').querySelectorAll('.budget-row-item'));
             if (savedItems.length) {
-                budgetItems = savedItems.map(item => ({
-                    name: item.dataset.itemName,
-                    amount: item.dataset.itemAmount
-                }));
+                budgetItems = savedItems.map(item => {
+                    const selectedSubcategory = budgetSubcategoryOptions.find(option =>
+                        option.category.toLowerCase() === category.toLowerCase()
+                        && option.name.toLowerCase() === (item.dataset.itemSubcategory || '').toLowerCase());
+                    return {
+                        name: item.dataset.itemName,
+                        amount: item.dataset.itemAmount,
+                        subcategoryName: item.dataset.itemSubcategory || '',
+                        subcategorySelection: selectedSubcategory ? selectedSubcategory.value : ''
+                    };
+                });
             } else {
                 const legacyReason = button.closest('td').querySelector('.legacy-budget-note');
                 const legacyAmount = button.dataset.legacyAmount;
                 if (legacyReason && legacyReason.textContent.trim() && legacyAmount) {
-                    budgetItems.push({ name: legacyReason.textContent.trim(), amount: legacyAmount });
+                    budgetItems.push({ name: legacyReason.textContent.trim(), amount: legacyAmount, subcategorySelection: '' });
                 } else if (legacyAmount) {
-                    budgetItems.push({ name: 'Existing budget', amount: legacyAmount });
+                    budgetItems.push({ name: 'Existing budget', amount: legacyAmount, subcategorySelection: '' });
                 }
             }
             renderBudgetItems();
