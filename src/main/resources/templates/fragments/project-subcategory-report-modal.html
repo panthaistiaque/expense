@@ -1,0 +1,75 @@
+<div xmlns:th="http://www.thymeleaf.org"
+     class="modal fade" id="projectSubcategoryReportModal" tabindex="-1"
+     aria-labelledby="projectSubcategoryReportTitle" aria-hidden="true"
+     th:fragment="projectSubcategoryReportModal">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <div class="modal-header border-0">
+                <div>
+                    <div class="small text-muted">Whole project</div>
+                    <h2 class="modal-title fs-5 fw-bold" id="projectSubcategoryReportTitle">Subcategory expense report</h2>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-0">
+                <div class="table-responsive border rounded-3" id="projectSubcategoryReportTable">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                        <tr>
+                            <th scope="col">Category</th>
+                            <th scope="col">Subcategory</th>
+                            <th scope="col" class="text-end">Entry number</th>
+                            <th scope="col" class="text-end">Amount</th>
+                            <th scope="col" class="text-end">% of project</th>
+                        </tr>
+                        </thead>
+                        <tbody id="projectSubcategoryReportRows"></tbody>
+                        <tfoot class="table-light fw-bold">
+                        <tr>
+                            <td colspan="2">Project total</td>
+                            <td class="text-end" id="projectSubcategoryReportTotalEntries">0</td>
+                            <td class="text-end" id="projectSubcategoryReportTotal">0.00</td>
+                            <td class="text-end" id="projectSubcategoryReportTotalPercent">0.00%</td>
+                        </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                <div id="projectSubcategoryReportEmpty" class="text-center text-muted py-5 d-none">
+                    No expenses have been recorded for this project.
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-primary" id="printProjectSubcategoryReport">Print report</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+    <style>
+        @media print {
+            body * { visibility: hidden !important; }
+            #projectSubcategoryReportModal, #projectSubcategoryReportModal * { visibility: visible !important; }
+            #projectSubcategoryReportModal {
+                display: block !important;
+                position: absolute !important;
+                inset: 0 auto auto 0 !important;
+                width: 100% !important;
+                height: auto !important;
+                overflow: visible !important;
+                background: #fff !important;
+            }
+            #projectSubcategoryReportModal .modal-dialog {
+                width: 100% !important;
+                max-width: none !important;
+                margin: 0 !important;
+            }
+            #projectSubcategoryReportModal .modal-content { border: 0 !important; box-shadow: none !important; }
+            #projectSubcategoryReportModal .btn-close,
+            #projectSubcategoryReportModal .modal-footer { display: none !important; }
+            #projectSubcategoryReportModal .modal-body { overflow: visible !important; }
+            #projectSubcategoryReportModal table { width: 100% !important; border-collapse: collapse !important; }
+            #projectSubcategoryReportModal th, #projectSubcategoryReportModal td { border: 1px solid #777 !important; }
+            #projectSubcategoryReportModal thead { display: table-header-group; }
+            #projectSubcategoryReportModal tr { break-inside: avoid; }
+        }
+    </style>
+</div>

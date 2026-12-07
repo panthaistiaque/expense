@@ -17,11 +17,16 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.nio.charset.StandardCharsets;
+import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Comparator;
@@ -29,6 +34,8 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.Base64;
 import java.util.regex.Pattern;
 
@@ -130,49 +137,195 @@ public class ExpenseController {
     @GetMapping("/dashboard")
     public String dashboard(Model model,
                             Authentication authentication,
-                            @RequestParam(required = false) String project) {
+                            @RequestParam(required = false) String project,
+                            @RequestParam(required = false) Long projectId) {
         model.addAttribute("username", getUsername(authentication));
 
         String ownerSubject = getOwnerSubject(authentication);
-        List<Project> visibleProjects = getVisibleProjects(ownerSubject, getUserEmail(authentication));
-        List<String> projects = visibleProjects.stream().map(Project::getName).distinct().toList();
-        List<Expense> allExpenses = getVisibleExpenses(ownerSubject, getUserEmail(authentication), visibleProjects);
-        String selectedProject = project != null && projects.contains(project) ? project : "";
-        List<Expense> expenses = allExpenses;
-        if (!selectedProject.isEmpty()) {
-            Project selected = visibleProjects.stream()
-                    .filter(item -> selectedProject.equals(item.getName()))
-                    .findFirst()
-                    .orElse(null);
-            expenses = selected == null
-                    ? List.of()
-                    : getExpensesForProject(selected);
-        }
-        LocalDate today = LocalDate.now();
-        YearMonth currentMonth = YearMonth.from(today);
-        BigDecimal todayTotal = expenses.stream()
-                .filter(expense -> today.equals(expense.getExpenseDate()))
-                .map(Expense::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal monthTotal = expenses.stream()
-                .filter(expense -> expense.getExpenseDate() != null
-                        && YearMonth.from(expense.getExpenseDate()).equals(currentMonth))
-                .map(Expense::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal total = expenses.stream()
-                .map(Expense::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-        model.addAttribute("todayTotal", todayTotal);
-        model.addAttribute("monthTotal", monthTotal);
-        model.addAttribute("total", total);
-        model.addAttribute("expenseCount", expenses.size());
-        List<Expense> recentExpenses = expenses.stream().limit(5).toList();
-        model.addAttribute("recentExpenses", recentExpenses);
-        model.addAttribute("userProfileImages", getExpenseSubmitterImages(recentExpenses));
-        model.addAttribute("projects", projects);
-        model.addAttribute("selectedProject", selectedProject);
+        String userEmail = getUserEmail(authentication);
+        List<Project> visibleProjects = getVisibleProjects(ownerSubject, userEmail);
+        Project selected = projectId == null
+                ? visibleProjects.stream().filter(item -> project != null && project.equals(item.getName()))
+                        .findFirst().orElse(null)
+                : visibleProjects.stream().filter(item -> projectId.equals(item.getId()))
+                        .findFirst().orElse(null);
+        model.addAttribute("dashboardProjects", visibleProjects);
+        model.addAttribute("selectedProjectId", selected == null ? null : selected.getId());
+        model.addAttribute("selectedProject", selected == null ? "" : selected.getName());
         return "dashboard";
+    }
+
+    @GetMapping("/api/project-dashboard")
+    @ResponseBody
+    public ProjectDashboardData projectDashboardData(Authentication authentication,
+                                                     @RequestParam(required = false) Long projectId,
+                                                     @RequestParam(required = false) Integer month,
+                                                     @RequestParam(required = false) Integer year) {
+        LocalDate today = LocalDate.now();
+        int selectedMonth = month == null ? today.getMonthValue() : month;
+        int selectedYear = year == null ? today.getYear() : year;
+        if (selectedMonth < 1 || selectedMonth > 12 || selectedYear < 1 || selectedYear > 9999) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a valid reporting month and year.");
+        }
+
+        String ownerSubject = getOwnerSubject(authentication);
+        String userEmail = getUserEmail(authentication);
+        List<Project> visibleProjects = getVisibleProjects(ownerSubject, userEmail);
+        Project selected = projectId == null ? null : visibleProjects.stream()
+                .filter(item -> projectId.equals(item.getId()))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found."));
+        List<Expense> expenses = selected == null
+                ? getVisibleExpenses(ownerSubject, userEmail, visibleProjects)
+                : getExpensesForProject(selected);
+
+        YearMonth reportingMonth = YearMonth.of(selectedYear, selectedMonth);
+        YearMonth previousMonth = reportingMonth.minusMonths(1);
+        LocalDate yesterday = today.minusDays(1);
+        BigDecimal todaySpend = sumExpenses(expenses, expense -> today.equals(expense.getExpenseDate()));
+        BigDecimal yesterdaySpend = sumExpenses(expenses, expense -> yesterday.equals(expense.getExpenseDate()));
+        BigDecimal reportingMonthSpend = sumExpenses(expenses,
+                expense -> isInMonth(expense, reportingMonth));
+        BigDecimal previousMonthSpend = sumExpenses(expenses,
+                expense -> isInMonth(expense, previousMonth));
+        long previousMonthEntries = expenses.stream()
+                .filter(expense -> isInMonth(expense, previousMonth))
+                .count();
+        LocalDate firstExpenseDate = expenses.stream()
+                .map(Expense::getExpenseDate)
+                .filter(Objects::nonNull)
+                .min(Comparator.naturalOrder())
+                .orElse(null);
+        LocalDate lastExpenseDate = expenses.stream()
+                .map(Expense::getExpenseDate)
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
+                .orElse(null);
+
+        Map<LocalDate, BigDecimal> dailyAmounts = new LinkedHashMap<>();
+        Map<String, BigDecimal> categoryAmounts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Expense expense : expenses) {
+            LocalDate expenseDate = expense.getExpenseDate();
+            if (expenseDate == null) {
+                continue;
+            }
+            if (YearMonth.from(expenseDate).equals(reportingMonth)) {
+                dailyAmounts.merge(expenseDate, amountOrZero(expense), BigDecimal::add);
+                String category = expense.getCategory() == null || expense.getCategory().isBlank()
+                        ? "Uncategorized" : expense.getCategory().trim();
+                categoryAmounts.merge(category, amountOrZero(expense), BigDecimal::add);
+            }
+        }
+        int daysInTrend = reportingMonth.equals(YearMonth.from(today))
+                ? today.getDayOfMonth()
+                : reportingMonth.lengthOfMonth();
+        List<ProjectDashboardData.DailySpend> dailySpend = new ArrayList<>(daysInTrend);
+        for (int day = 1; day <= daysInTrend; day++) {
+            LocalDate date = reportingMonth.atDay(day);
+            dailySpend.add(new ProjectDashboardData.DailySpend(
+                    date,
+                    dailyAmounts.getOrDefault(date, BigDecimal.ZERO),
+                    date.equals(today)));
+        }
+        List<ProjectDashboardData.CategorySpend> categoryBreakdown = categoryAmounts.entrySet().stream()
+                .map(entry -> new ProjectDashboardData.CategorySpend(
+                        entry.getKey(),
+                        entry.getValue(),
+                        reportingMonthSpend.signum() == 0
+                                ? BigDecimal.ZERO
+                                : entry.getValue().multiply(BigDecimal.valueOf(100))
+                                        .divide(reportingMonthSpend, 2, RoundingMode.HALF_UP)))
+                .toList();
+
+        List<Expense> recent = expenses.stream().limit(10).toList();
+        Map<Long, String> visibleProjectNames = new LinkedHashMap<>();
+        visibleProjects.stream()
+                .filter(item -> item.getId() != null && item.getName() != null)
+                .forEach(item -> visibleProjectNames.put(item.getId(), item.getName()));
+        List<String> submitterSubjects = recent.stream()
+                .map(Expense::getOwnerSubject)
+                .filter(subject -> subject != null && !subject.isBlank())
+                .distinct()
+                .toList();
+        Map<String, UserProfile> submitterProfiles = new LinkedHashMap<>();
+        if (!submitterSubjects.isEmpty()) {
+            userProfileRepository.findAllById(submitterSubjects)
+                    .forEach(profile -> submitterProfiles.put(profile.getSubject(), profile));
+        }
+        List<ProjectDashboardData.RecentExpense> recentExpenses = recent.stream()
+                .map(expense -> {
+                    UserProfile profile = submitterProfiles.get(expense.getOwnerSubject());
+                    String addedBy = profile != null && profile.getDisplayName() != null
+                            && !profile.getDisplayName().isBlank()
+                            ? profile.getDisplayName()
+                            : (expense.getAddedByName() == null || expense.getAddedByName().isBlank()
+                                    ? "Unknown" : expense.getAddedByName());
+                    String projectName = expense.getProjectName();
+                    if ((projectName == null || projectName.isBlank()) && expense.getProjectId() != null) {
+                        projectName = visibleProjectNames.get(expense.getProjectId());
+                    }
+                    return new ProjectDashboardData.RecentExpense(
+                            expense.getId(),
+                            projectName,
+                            expense.getExpenseDate(),
+                            expense.getParticulars(),
+                            expense.getCategory() == null || expense.getCategory().isBlank()
+                                    ? "Uncategorized" : expense.getCategory(),
+                            expense.getSubcategory() == null || expense.getSubcategory().isBlank()
+                                    ? "Unspecified" : expense.getSubcategory(),
+                            addedBy,
+                            profile == null ? null : profile.getImageUrl(),
+                            amountOrZero(expense));
+                })
+                .toList();
+
+        ProjectDashboardData.Kpis kpis = new ProjectDashboardData.Kpis(
+                todaySpend,
+                yesterdaySpend,
+                percentageChange(todaySpend, yesterdaySpend),
+                reportingMonthSpend,
+                previousMonthSpend,
+                percentageChange(reportingMonthSpend, previousMonthSpend),
+                sumExpenses(expenses, ignored -> true),
+                expenses.size(),
+                previousMonthEntries,
+                percentageChange(BigDecimal.valueOf(expenses.size()),
+                        BigDecimal.valueOf(previousMonthEntries)),
+                firstExpenseDate,
+                lastExpenseDate);
+        return new ProjectDashboardData(
+                selected == null ? "All Projects" : selected.getName(),
+                selectedMonth,
+                selectedYear,
+                kpis,
+                dailySpend,
+                categoryBreakdown,
+                recentExpenses);
+    }
+
+    private BigDecimal sumExpenses(List<Expense> expenses, Predicate<Expense> filter) {
+        return expenses.stream()
+                .filter(filter)
+                .map(this::amountOrZero)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal amountOrZero(Expense expense) {
+        return expense.getAmount() == null ? BigDecimal.ZERO : expense.getAmount();
+    }
+
+    private boolean isInMonth(Expense expense, YearMonth month) {
+        return expense.getExpenseDate() != null
+                && YearMonth.from(expense.getExpenseDate()).equals(month);
+    }
+
+    private BigDecimal percentageChange(BigDecimal current, BigDecimal previous) {
+        if (previous.signum() == 0) {
+            return current.signum() == 0 ? BigDecimal.ZERO : null;
+        }
+        return current.subtract(previous)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(previous, 2, RoundingMode.HALF_UP);
     }
 
     @GetMapping("/expenses")
@@ -196,6 +349,7 @@ public class ExpenseController {
         if (!model.containsAttribute("expense")) {
             Expense expense = new Expense();
             expense.setExpenseDate(LocalDate.now());
+            expense.setProjectName(selectedProject);
             model.addAttribute("expense", expense);
         }
 
@@ -1509,10 +1663,12 @@ public class ExpenseController {
                     }
                 });
         return visible.values().stream()
-                .sorted((left, right) -> {
-                    int dates = right.getExpenseDate().compareTo(left.getExpenseDate());
-                    return dates != 0 ? dates : Long.compare(right.getId(), left.getId());
-                })
+                        .sorted(Comparator.comparing(
+                                        Expense::getExpenseDate,
+                                        Comparator.nullsLast(Comparator.reverseOrder()))
+                                .thenComparing(
+                                        Expense::getId,
+                                        Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
@@ -1527,10 +1683,12 @@ public class ExpenseController {
                     .forEach(expense -> expenses.put(expense.getId(), expense));
         }
         return expenses.values().stream()
-                .sorted((left, right) -> {
-                    int dates = right.getExpenseDate().compareTo(left.getExpenseDate());
-                    return dates != 0 ? dates : Long.compare(right.getId(), left.getId());
-                })
+                .sorted(Comparator.comparing(
+                                Expense::getExpenseDate,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(
+                                Expense::getId,
+                                Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
@@ -1785,6 +1943,7 @@ public class ExpenseController {
                                 })
                                 .toList();
                         card.put("reportRows", reportRows);
+                        card.put("subcategoryReportRows", buildSubcategoryReportRows(projectExpenses));
                         BigDecimal projectTotal = projectExpenses.stream()
                                 .map(Expense::getAmount)
                                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -2018,6 +2177,7 @@ public class ExpenseController {
                         card.put("ownerImageUrl", "");
                         card.put("averageExpense", BigDecimal.ZERO);
                         card.put("accountingContributors", List.of());
+                        card.put("subcategoryReportRows", List.of());
                         card.put("settlements", List.of());
                         card.put("settlementRuleConfigured", false);
                         card.put("settlementBreakdown", List.of());
@@ -2039,6 +2199,39 @@ public class ExpenseController {
 
     private String getUsernamePlaceholder() {
         return "Owner";
+    }
+
+    private List<Map<String, Object>> buildSubcategoryReportRows(List<Expense> projectExpenses) {
+        Map<String, Map<String, Map<String, Object>>> totalsByCategory =
+                new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Expense expense : projectExpenses) {
+            String category = expense.getCategory() == null || expense.getCategory().isBlank()
+                    ? "Uncategorized" : expense.getCategory();
+            String subcategory = expense.getSubcategory() == null || expense.getSubcategory().isBlank()
+                    ? "Unspecified" : expense.getSubcategory();
+            Map<String, Map<String, Object>> subcategories =
+                    totalsByCategory.computeIfAbsent(category,
+                            ignored -> new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER));
+            Map<String, Object> totals = subcategories.computeIfAbsent(subcategory, ignored -> {
+                Map<String, Object> initial = new LinkedHashMap<>();
+                initial.put("amount", BigDecimal.ZERO);
+                initial.put("count", 0);
+                return initial;
+            });
+            totals.put("amount", ((BigDecimal) totals.get("amount")).add(expense.getAmount()));
+            totals.put("count", (Integer) totals.get("count") + 1);
+        }
+        return totalsByCategory.entrySet().stream()
+                .flatMap(categoryEntry -> categoryEntry.getValue().entrySet().stream()
+                        .map(subcategoryEntry -> {
+                            Map<String, Object> row = new LinkedHashMap<>();
+                            row.put("category", categoryEntry.getKey());
+                            row.put("subcategory", subcategoryEntry.getKey());
+                            row.put("amount", subcategoryEntry.getValue().get("amount"));
+                            row.put("count", subcategoryEntry.getValue().get("count"));
+                            return row;
+                        }))
+                .toList();
     }
 
     private boolean matchesDepositContributor(ProjectDeposit deposit,

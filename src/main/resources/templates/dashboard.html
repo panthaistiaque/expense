@@ -3,57 +3,87 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Dashboard | Expense Tracker</title>
+    <title>Project Dashboard | Expense Tracker</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
     <style>
-        :root { --ink: #17233c; --muted: #748198; --accent: #5667e8; --line: #e8edf5; }
-        html, body { min-height: 100%; overflow-x: hidden; }
-        body { min-height: 100vh; color: var(--ink); background: #f5f7fb !important; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-        .navbar { height: 68px; background: rgba(255,255,255,.96) !important; border-bottom: 1px solid var(--line); }
-        .navbar-brand { color: var(--ink) !important; letter-spacing: -.03em; }
-        .brand-mark { display: inline-flex; width: 34px; height: 34px; align-items: center; justify-content: center; margin-right: .55rem; border-radius: 11px; color: #fff; background: linear-gradient(135deg,#6576f5,#8b5cf6); font-weight: 800; }
-        .user-label { color: #59667d; }
-        .sidebar { width: 248px; top: 68px; height: calc(100vh - 68px); overflow-y: auto; border-color: var(--line) !important; }
-        .sidebar .nav-link { padding: .7rem .85rem; border-radius: .75rem; color: #66738b; font-weight: 500; transition: .18s ease; }
-        .sidebar .nav-link:hover { color: var(--accent); background: #f5f6ff; }
-        .sidebar .nav-link.active { background: #eef0ff; color: #4b5bd4; font-weight: 650; }
-        .sidebar-label { color: #a0a9ba; font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-        .main-content { box-sizing: border-box; max-width: 100%; }
-        .page-heading h1 { letter-spacing: -.04em; font-weight: 700; }
-        .page-heading p, .text-muted { color: var(--muted) !important; }
-        .card, .table-responsive { border: 1px solid var(--line) !important; border-radius: 1rem; box-shadow: 0 5px 22px rgba(34,49,84,.045) !important; }
-        .card-header, .card-footer { border-color: var(--line); }
-        .form-select, .form-control { min-height: 44px; border-color: #dfe5ef; border-radius: .7rem; }
-        .form-select:focus, .form-control:focus { border-color: #909bfa; box-shadow: 0 0 0 .2rem rgba(86,103,232,.12); }
-        .btn { border-radius: .7rem; font-weight: 600; }
-        .btn-primary { background: var(--accent); border-color: var(--accent); }
-        .btn-primary:hover { background: #4656d2; border-color: #4656d2; }
-        .btn-outline-light { color: #59667d; border-color: #dfe5ef; }
-        .stat-card { position: relative; overflow: hidden; }
-        .stat-card::after { position: absolute; content: ""; width: 68px; height: 68px; right: -20px; top: -20px; border-radius: 50%; background: rgba(86,103,232,.07); }
-        .stat-value { color: var(--ink); font-weight: 700; letter-spacing: -.03em; }
-        .table { --bs-table-bg: transparent; }
-        .table thead th { padding-top: .8rem; padding-bottom: .8rem; color: #78849a; background: #f8f9fc; border-bottom-color: var(--line); font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
-        .table tbody td { padding-top: .75rem; padding-bottom: .75rem; border-color: #eff2f7; }
-        .modal-content { border: 0; border-radius: 1rem; box-shadow: 0 24px 70px rgba(25,36,64,.18); }
-        .offcanvas { border: 0; }
-        @media (min-width: 768px) {
-            .main-content {
-                margin-left: 248px;
-                width: calc(100% - 248px);
-            }
+        :root {
+            --green: #006b45;
+            --green-dark: #064d37;
+            --green-soft: #e8f5ef;
+            --ink: #1d2b27;
+            --muted: #74817b;
+            --line: #e5ece8;
+            --page: #f5f8f6;
         }
-        @media (max-width: 575.98px) { .navbar { height: 60px; } .main-content { padding-top: 1.25rem !important; } .page-heading { align-items: flex-start !important; gap: 1rem; } }
+        html, body { min-height: 100%; overflow-x: hidden; }
+        body { min-height: 100vh; color: var(--ink); background: var(--page) !important; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+        .navbar { height: 68px; background: rgba(255,255,255,.97) !important; border-bottom: 1px solid var(--line); }
+        .navbar-brand { color: var(--ink) !important; letter-spacing: -.03em; }
+        .brand-mark { display: inline-flex; width: 34px; height: 34px; align-items: center; justify-content: center; margin-right: .55rem; border-radius: 11px; color: #fff; background: linear-gradient(135deg,#087e55,#24a674); font-weight: 800; }
+        .sidebar { width: 248px; top: 68px; height: calc(100vh - 68px); overflow-y: auto; border-color: var(--line) !important; }
+        .sidebar .nav-link { padding: .7rem .85rem; border-radius: .75rem; color: #66756e; font-weight: 500; transition: .18s ease; }
+        .sidebar .nav-link:hover { color: var(--green); background: #f0f8f4; }
+        .sidebar .nav-link.active { background: var(--green-soft); color: var(--green); font-weight: 650; }
+        .sidebar-label { color: #a0aaa4; font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+        .main-content { box-sizing: border-box; max-width: 100%; }
+        .dashboard-hero { position: relative; overflow: hidden; padding: .9rem clamp(1rem, 2vw, 1.4rem); border-radius: 16px; color: #fff; background: linear-gradient(115deg,var(--green-dark),#087c52 72%,#149264); box-shadow: 0 8px 22px rgba(0,81,53,.11); }
+        .dashboard-hero::after { position: absolute; content: ""; width: 260px; height: 260px; right: -85px; top: -150px; border: 1px solid rgba(255,255,255,.12); border-radius: 50%; box-shadow: 0 0 0 34px rgba(255,255,255,.035),0 0 0 70px rgba(255,255,255,.025); pointer-events: none; }
+        .dashboard-kicker { color: #c9efdc; font-size: .72rem; font-weight: 750; letter-spacing: .15em; }
+        .dashboard-title { font-size: clamp(1.5rem, 2.5vw, 2rem); font-weight: 750; letter-spacing: -.04em; }
+        .dashboard-subtitle { color: rgba(255,255,255,.78); font-size: .82rem; }
+        .period-label { color: #e0f6e9; font-weight: 650; }
+        .dashboard-controls { position: relative; z-index: 1; display: flex; align-items: center; gap: .65rem; }
+        .dashboard-controls .form-select { width: min(280px, 42vw); min-height: 40px; border: 1px solid rgba(255,255,255,.4); border-radius: 10px; }
+        .dashboard-controls label { display: block; margin-bottom: .2rem; color: rgba(255,255,255,.8); font-size: .68rem; font-weight: 650; }
+        .dashboard-card { height: 100%; border: 1px solid var(--line) !important; border-radius: 16px; background: #fff; box-shadow: 0 5px 20px rgba(23,54,39,.045); }
+        .kpi-card { position: relative; overflow: hidden; }
+        .kpi-card::after { position: absolute; content: ""; width: 66px; height: 66px; right: -25px; top: -29px; border-radius: 50%; background: var(--tint); }
+        .kpi-card .card-body { padding: .75rem .9rem; }
+        .kpi-icon { display: inline-flex; width: 33px; height: 33px; align-items: center; justify-content: center; border-radius: 10px; color: var(--tone); background: var(--tint); font-size: .88rem; }
+        .kpi-label { color: var(--muted); font-size: .72rem; font-weight: 650; }
+        .kpi-value { margin-top: .12rem; color: var(--ink); font-size: clamp(1.25rem, 1.8vw, 1.55rem); font-weight: 780; letter-spacing: -.04em; overflow-wrap: anywhere; }
+        .section-title { color: var(--ink); font-size: 1rem; font-weight: 750; letter-spacing: -.02em; }
+        .section-caption { color: var(--muted); font-size: .75rem; }
+        .chart-wrap { position: relative; min-height: 285px; }
+        .chart-wrap canvas { max-height: 300px; }
+        .chart-empty { display: flex; min-height: 285px; align-items: center; justify-content: center; color: var(--muted); font-size: .85rem; text-align: center; }
+        .category-legend { display: grid; gap: .65rem; max-height: 285px; overflow-y: auto; }
+        .category-legend-row { display: grid; grid-template-columns: 12px minmax(0,1fr) auto; align-items: center; gap: .55rem; font-size: .78rem; }
+        .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+        .legend-name { overflow: hidden; color: #46534d; text-overflow: ellipsis; white-space: nowrap; }
+        .legend-amount { color: var(--ink); font-weight: 700; text-align: right; white-space: nowrap; }
+        .legend-percent { grid-column: 2 / 4; margin-top: -.45rem; color: var(--muted); font-size: .68rem; }
+        .table-card { overflow: hidden; }
+        .table-responsive { border: 0 !important; border-radius: 0 0 16px 16px; box-shadow: none !important; }
+        .table { --bs-table-bg: transparent; min-width: 790px; }
+        .table thead th { padding: .85rem .75rem; color: #74817b; background: #f8faf9; border-bottom-color: var(--line); font-size: .7rem; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
+        .table tbody td { padding: .75rem; border-color: #edf2ef; vertical-align: middle; }
+        .expense-particulars { max-width: 245px; color: var(--ink); font-weight: 620; }
+        .expense-subcategory { margin-top: .12rem; color: var(--muted); font-size: .7rem; }
+        .creator-avatar { display: inline-flex; width: 31px; height: 31px; align-items: center; justify-content: center; margin-right: .45rem; border-radius: 50%; color: var(--green); background: var(--green-soft); font-size: .7rem; font-weight: 750; object-fit: cover; }
+        .category-badge { border-radius: 99px; padding: .35rem .58rem; font-size: .68rem; font-weight: 700; }
+        .loading-state { display: inline-flex; align-items: center; gap: .4rem; color: #dff3e7; font-size: .68rem; }
+        .dashboard-error { border: 1px solid #f1c7c3; border-radius: 12px; }
+        .dashboard-empty { padding: 2.5rem 1rem !important; color: var(--muted); text-align: center; }
+        .card-header { border-bottom-color: var(--line); }
+        @media (min-width: 768px) { .main-content { margin-left: 248px; width: calc(100% - 248px); } }
+        @media (max-width: 767.98px) { .dashboard-hero .hero-layout { align-items: flex-start !important; flex-direction: column; gap: .8rem !important; } .dashboard-controls { width: 100%; } .dashboard-controls > div { width: 100%; } .dashboard-controls .form-select { width: 100%; } }
+        @media (max-width: 575.98px) { .navbar { height: 60px; } .sidebar { top: 60px; } .main-content { padding-top: 1rem !important; } .chart-wrap, .chart-empty { min-height: 250px; } }
     </style>
     <link href="/css/theme.css" rel="stylesheet">
 </head>
 <body>
 <nav class="navbar navbar-light sticky-top">
     <div class="container-fluid">
-        <button class="navbar-toggler d-md-none me-2 border-0 shadow-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu" aria-label="Open menu">
+        <button class="navbar-toggler d-md-none me-2 border-0 shadow-none" type="button"
+                data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu" aria-controls="sidebarMenu"
+                aria-label="Open menu">
             <span class="navbar-toggler-icon"></span>
         </button>
-        <a class="navbar-brand fw-semibold d-flex align-items-center" href="/dashboard"><span class="brand-mark">E</span>Expense Tracker</a>
+        <a class="navbar-brand fw-semibold d-flex align-items-center" href="/dashboard">
+            <span class="brand-mark">E</span>Expense Tracker
+        </a>
         <div th:replace="~{fragments/account-menu :: accountMenu(username=${username}, ownerImageUrl=${ownerImageUrl}, userEmail=${userEmail})}"></div>
     </div>
 </nav>
@@ -61,113 +91,497 @@
 <div th:replace="~{fragments/sidebar :: workspaceSidebar('dashboard')}"></div>
 
 <main class="main-content container-fluid px-3 px-md-4 py-4">
-    <div class="page-heading d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h1 class="h3 mb-1">Dashboard</h1>
-            <p class="text-muted mb-0">Your expense overview</p>
+    <section class="dashboard-hero mb-3">
+        <div class="hero-layout d-flex justify-content-between align-items-center gap-4">
+            <div class="position-relative" style="z-index:1">
+                <div class="dashboard-kicker mb-1">PROJECT DASHBOARD</div>
+                <h1 class="dashboard-title mb-0" id="dashboardProjectName" th:text="${selectedProject == '' ? 'All Projects' : selectedProject}">All Projects</h1>
+                <p class="dashboard-subtitle mb-0">
+                    Project expense overview
+                    <span class="period-label">· <i class="fa-regular fa-calendar ms-1" aria-hidden="true"></i>
+                        <span id="selectedPeriodLabel">Loading reporting period</span>
+                    </span>
+                    <span id="dashboardLoading" class="loading-state ms-2" role="status" aria-live="polite">
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        <span>Refreshing</span>
+                    </span>
+                </p>
+            </div>
+            <div class="dashboard-controls">
+                <div>
+                    <label for="dashboardProject">Project</label>
+                    <select class="form-select" id="dashboardProject" aria-label="Select project">
+                        <option value="" th:selected="${selectedProjectId == null}">All projects</option>
+                        <option th:each="projectOption : ${dashboardProjects}"
+                                th:value="${projectOption.id}" th:text="${projectOption.name}"
+                                th:selected="${projectOption.id == selectedProjectId}">Project name</option>
+                    </select>
+                </div>
+            </div>
         </div>
-        <a class="btn btn-primary" href="/expenses">View Expenses</a>
+    </section>
+
+    <div id="dashboardError" class="alert alert-danger dashboard-error d-none d-flex justify-content-between align-items-center gap-3 mb-4"
+         role="alert">
+        <span id="dashboardErrorMessage">Dashboard data could not be loaded.</span>
+        <button type="button" class="btn btn-sm btn-outline-danger flex-shrink-0" id="retryDashboard">Retry</button>
     </div>
 
-    <form class="card border-0 shadow-sm mb-4" method="get" th:action="@{/dashboard}">
-        <div class="card-body row g-3 align-items-end">
-            <div class="col-sm-6 col-md-4">
-                <label for="dashboardProject" class="form-label">Project</label>
-                <select class="form-select" id="dashboardProject" name="project" onchange="this.form.submit()">
-                    <option value="">All Projects</option>
-                    <option th:each="projectName : ${projects}"
-                            th:value="${projectName}"
-                            th:text="${projectName}"
-                            th:selected="${projectName == selectedProject}"></option>
-                </select>
-            </div>
+    <section class="row g-2 mb-3" aria-label="Project expense summary">
+        <div class="col-12 col-sm-6 col-xl-3">
+            <article class="card dashboard-card kpi-card" style="--tone:#b24b3d;--tint:#fff0eb">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="kpi-label">Project Spend Today</div>
+                        <span class="kpi-icon"><i class="fa-solid fa-sun" aria-hidden="true"></i></span>
+                    </div>
+                    <div class="kpi-value" id="todaySpend">৳0.00</div>
+                </div>
+            </article>
         </div>
-    </form>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <article class="card dashboard-card kpi-card" style="--tone:#087d58;--tint:#e8f7ef">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="kpi-label">Project Spend This Month</div>
+                        <span class="kpi-icon"><i class="fa-regular fa-calendar-days" aria-hidden="true"></i></span>
+                    </div>
+                    <div class="kpi-value" id="monthSpend">৳0.00</div>
+                </div>
+            </article>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <article class="card dashboard-card kpi-card" style="--tone:#4268b2;--tint:#edf3ff">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="kpi-label">Total Project Spend</div>
+                        <span class="kpi-icon"><i class="fa-solid fa-wallet" aria-hidden="true"></i></span>
+                    </div>
+                    <div class="kpi-value" id="totalSpend">৳0.00</div>
+                </div>
+            </article>
+        </div>
+        <div class="col-12 col-sm-6 col-xl-3">
+            <article class="card dashboard-card kpi-card" style="--tone:#895bb0;--tint:#f5edfb">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div class="kpi-label">Total Entries</div>
+                        <span class="kpi-icon"><i class="fa-solid fa-receipt" aria-hidden="true"></i></span>
+                    </div>
+                    <div class="kpi-value" id="totalEntries">0</div>
+                </div>
+            </article>
+        </div>
+    </section>
 
-    <div class="row g-3 mb-4">
-        <div class="col-sm-6 col-xl-3">
-            <div class="card stat-card border-0 h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Today's Expenses</div>
-                    <div class="h4 stat-value mb-0" th:text="${#numbers.formatDecimal(todayTotal, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+    <section class="row g-3 mb-4">
+        <div class="col-12 col-xl-7">
+            <article class="card dashboard-card h-100">
+                <div class="card-header bg-white border-0 px-3 px-md-4 pt-4">
+                    <h2 class="section-title mb-1">Daily Spend Trend</h2>
+                    <p class="section-caption mb-0" id="dailyTrendCaption">Daily expense totals for the current month</p>
                 </div>
-            </div>
-        </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="card stat-card border-0 h-100">
-                <div class="card-body">
-                    <div class="text-muted small">This Month</div>
-                    <div class="h4 stat-value mb-0" th:text="${#numbers.formatDecimal(monthTotal, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+                <div class="card-body pt-2">
+                    <div id="trendEmpty" class="chart-empty d-none">No daily expenses recorded for this month.</div>
+                    <div class="chart-wrap" id="trendChartWrap"><canvas id="spendTrendChart" aria-label="Daily project spend line chart"></canvas></div>
                 </div>
-            </div>
+            </article>
         </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="card stat-card border-0 h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Total Expenses</div>
-                    <div class="h4 stat-value mb-0" th:text="${#numbers.formatDecimal(total, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        <div class="col-12 col-xl-5">
+            <article class="card dashboard-card h-100">
+                <div class="card-header bg-white border-0 px-3 px-md-4 pt-4">
+                    <h2 class="section-title mb-1" id="categoryBreakdownTitle">Category Breakdown (This Month)</h2>
+                    <p class="section-caption mb-0">Category share for the selected reporting month</p>
                 </div>
-            </div>
-        </div>
-        <div class="col-sm-6 col-xl-3">
-            <div class="card stat-card border-0 h-100">
-                <div class="card-body">
-                    <div class="text-muted small">Entries</div>
-                    <div class="h4 stat-value mb-0" th:text="${expenseCount}">0</div>
+                <div class="card-body pt-2">
+                    <div class="row align-items-center g-3">
+                        <div class="col-12 col-sm-6">
+                            <div id="categoryEmpty" class="chart-empty d-none">No category expenses for this month.</div>
+                            <div class="chart-wrap" id="categoryChartWrap"><canvas id="categoryBreakdownChart" aria-label="Monthly category breakdown doughnut chart"></canvas></div>
+                        </div>
+                        <div class="col-12 col-sm-6">
+                            <div class="category-legend" id="categoryLegend" aria-label="Category amounts and percentages"></div>
+                        </div>
+                    </div>
                 </div>
-            </div>
+            </article>
         </div>
-    </div>
+    </section>
 
-    <div class="card border-0">
-        <div class="card-header bg-white d-flex justify-content-between align-items-center">
-            <h2 class="h6 mb-0">Recent Expenses</h2>
-            <a href="/expenses" class="small">View all</a>
+    <section class="card dashboard-card table-card">
+        <div class="card-header bg-white d-flex justify-content-between align-items-center gap-3 px-3 px-md-4 py-3">
+            <div>
+                <h2 class="section-title mb-1">Recent Expenses</h2>
+                <p class="section-caption mb-0">Latest 10 entries for the selected project scope</p>
+            </div>
+            <a class="btn btn-sm btn-outline-success flex-shrink-0" id="viewAllExpenses"
+               th:href="@{/expenses(project=${selectedProject})}">View All</a>
         </div>
         <div class="table-responsive">
-            <table class="table table-sm table-hover align-middle mb-0">
-                <thead class="table-light">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
                 <tr>
-                    <th>Project</th>
-                    <th>Date</th>
-                    <th>Particulars</th>
-                    <th>Category</th>
-                    <th>Added By</th>
-                    <th class="text-end">Amount</th>
+                    <th scope="col">SL</th>
+                    <th scope="col">Project</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Particulars</th>
+                    <th scope="col">Category</th>
+                    <th scope="col">Added By</th>
+                    <th scope="col" class="text-end">Amount</th>
                 </tr>
                 </thead>
-                <tbody>
-                <tr th:if="${#lists.isEmpty(recentExpenses)}">
-                    <td colspan="6" class="text-center text-muted py-4">No expense entries yet.</td>
-                </tr>
-                <tr th:each="entry : ${recentExpenses}">
-                    <td th:text="${entry.projectName}"></td>
-                    <td th:text="${#temporals.format(entry.expenseDate, 'dd MMM yyyy')}"></td>
-                    <td th:text="${entry.particulars}"></td>
-                    <td>
-                        <span class="badge text-bg-secondary" th:text="${entry.category}"></span>
-                        <div class="small text-muted mt-1"
-                             th:text="${entry.subcategory == null or #strings.isEmpty(entry.subcategory) ? 'Unspecified' : entry.subcategory}">Unspecified</div>
-                    </td>
-                    <td class="text-center">
-                        <img th:if="${entry.ownerSubject != null and userProfileImages[entry.ownerSubject] != null}"
-                             th:src="${userProfileImages[entry.ownerSubject]}"
-                             class="rounded-circle submitter-avatar" width="32" height="32"
-                             th:title="${entry.addedByName != null ? entry.addedByName : 'Owner'}"
-                             th:alt="${entry.addedByName != null ? entry.addedByName : 'Owner'}"
-                             loading="lazy" decoding="async">
-                        <span th:unless="${entry.ownerSubject != null and userProfileImages[entry.ownerSubject] != null}"
-                              class="submitter-avatar submitter-avatar-initial rounded-circle"
-                              th:title="${entry.addedByName != null ? entry.addedByName : 'Owner'}"
-                              th:text="${#strings.substring(entry.addedByName == null or #strings.isEmpty(entry.addedByName) ? 'O' : entry.addedByName, 0, 1)}">O</span>
-                    </td>
-                    <td class="text-end" th:text="${#numbers.formatDecimal(entry.amount, 1, 'COMMA', 2, 'POINT')}"></td>
-                </tr>
+                <tbody id="recentExpensesRows">
+                <tr><td colspan="7" class="dashboard-empty">Loading recent expenses...</td></tr>
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
 </main>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+    (() => {
+        const projectSelect = document.getElementById('dashboardProject');
+        const loading = document.getElementById('dashboardLoading');
+        const errorPanel = document.getElementById('dashboardError');
+        const errorMessage = document.getElementById('dashboardErrorMessage');
+        const recentRows = document.getElementById('recentExpensesRows');
+        const categoryLegend = document.getElementById('categoryLegend');
+        const viewAllExpenses = document.getElementById('viewAllExpenses');
+        const numberFormat = new Intl.NumberFormat('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        const countFormat = new Intl.NumberFormat('en-BD');
+        const monthNames = Array.from({ length: 12 }, (_, index) =>
+            new Intl.DateTimeFormat('en', { month: 'long' }).format(new Date(2020, index, 1)));
+        const colors = ['#087e55', '#4b78c2', '#ed9b40', '#8e62b5', '#d86464', '#3b9ba0',
+            '#bd7b39', '#697b8c', '#d05b9a', '#84a83c', '#6370cb', '#b95d3a'];
+        let trendChart = null;
+        let categoryChart = null;
+        let activeController = null;
+        let activeKey = '';
+        let loadedKey = '';
+
+        const formatCurrency = value => `৳${numberFormat.format(Number(value) || 0)}`;
+        const formatDate = value => {
+            if (!value) return '—';
+            const parts = value.split('-').map(Number);
+            return new Intl.DateTimeFormat('en-BD', { day: '2-digit', month: 'short', year: 'numeric' })
+                .format(new Date(parts[0], parts[1] - 1, parts[2]));
+        };
+        const categoryColor = index => colors[index % colors.length];
+        const categoryHue = value => Array.from(value || '').reduce(
+            (hash, character) => (hash * 31 + character.charCodeAt(0)) % 360, 0);
+
+        function setViewAllLink() {
+            const projectName = projectSelect.value
+                ? projectSelect.selectedOptions[0].textContent : '';
+            const viewAllUrl = new URL('/expenses', window.location.origin);
+            if (projectName) viewAllUrl.searchParams.set('project', projectName);
+            viewAllExpenses.href = viewAllUrl.pathname + viewAllUrl.search;
+        }
+
+        function renderKpis(data) {
+            const kpis = data.kpis;
+            document.getElementById('todaySpend').textContent = formatCurrency(kpis.todaySpend);
+            document.getElementById('monthSpend').textContent = formatCurrency(kpis.selectedMonthSpend);
+            document.getElementById('totalSpend').textContent = formatCurrency(kpis.totalSpend);
+            document.getElementById('totalEntries').textContent = countFormat.format(kpis.totalEntries);
+            document.getElementById('dashboardProjectName').textContent = data.projectName;
+            const period = `${monthNames[data.month - 1]} ${data.year}`;
+            document.getElementById('selectedPeriodLabel').textContent = period;
+            document.getElementById('dailyTrendCaption').textContent = `Daily expense totals for ${period}`;
+            document.getElementById('categoryBreakdownTitle').textContent = `Category Breakdown (${period})`;
+            document.title = `${data.projectName} Dashboard | Expense Tracker`;
+        }
+
+        function destroyCharts() {
+            if (trendChart) {
+                trendChart.destroy();
+                trendChart = null;
+            }
+            if (categoryChart) {
+                categoryChart.destroy();
+                categoryChart = null;
+            }
+        }
+
+        function renderTrendChart(dailySpend) {
+            const hasSpend = dailySpend.some(item => Number(item.amount) > 0);
+            const chartWrap = document.getElementById('trendChartWrap');
+            const emptyMessage = document.getElementById('trendEmpty');
+            chartWrap.classList.toggle('d-none', !hasSpend || typeof Chart === 'undefined');
+            emptyMessage.classList.toggle('d-none', hasSpend && typeof Chart !== 'undefined');
+            if (!hasSpend) {
+                emptyMessage.textContent = 'No daily expenses recorded for this month.';
+                return;
+            }
+            if (typeof Chart === 'undefined') {
+                emptyMessage.textContent = 'The chart could not load. Other dashboard data is still available.';
+                return;
+            }
+
+            const canvas = document.getElementById('spendTrendChart');
+            const context = canvas.getContext('2d');
+            const gradient = context.createLinearGradient(0, 0, 0, 280);
+            gradient.addColorStop(0, 'rgba(0,107,69,.22)');
+            gradient.addColorStop(1, 'rgba(0,107,69,0)');
+            trendChart = new Chart(context, {
+                type: 'line',
+                data: {
+                    labels: dailySpend.map(item => String(Number(item.date.slice(-2)))),
+                    datasets: [{
+                        data: dailySpend.map(item => Number(item.amount) || 0),
+                        borderColor: '#006b45',
+                        backgroundColor: gradient,
+                        fill: true,
+                        tension: .38,
+                        borderWidth: 3,
+                        pointRadius: dailySpend.map(item => item.currentDay ? 6 : 3),
+                        pointHoverRadius: 7,
+                        pointBackgroundColor: dailySpend.map(item =>
+                            item.currentDay ? '#d88b22' : '#006b45'),
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2
+                    }]
+                },
+                options: {
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                title: items => items.length
+                                    ? formatDate(dailySpend[items[0].dataIndex].date) : '',
+                                label: item => `Total expense: ${formatCurrency(item.parsed.y)}`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            border: { display: false },
+                            ticks: { autoSkip: true, maxTicksLimit: 10 }
+                        },
+                        y: {
+                            beginAtZero: true,
+                            border: { display: false },
+                            grid: { color: '#edf2ef' },
+                            ticks: { callback: value => `৳${countFormat.format(value)}` }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderCategoryChart(categories, total) {
+            const hasCategories = categories.length > 0;
+            const chartWrap = document.getElementById('categoryChartWrap');
+            const emptyMessage = document.getElementById('categoryEmpty');
+            chartWrap.classList.toggle('d-none', !hasCategories || typeof Chart === 'undefined');
+            emptyMessage.classList.toggle('d-none', hasCategories && typeof Chart !== 'undefined');
+            categoryLegend.replaceChildren();
+            if (!hasCategories) {
+                emptyMessage.textContent = 'No category expenses for this month.';
+                return;
+            }
+
+            categories.forEach((category, index) => {
+                const row = document.createElement('div');
+                row.className = 'category-legend-row';
+                const dot = document.createElement('span');
+                dot.className = 'legend-dot';
+                dot.style.backgroundColor = categoryColor(index);
+                const name = document.createElement('span');
+                name.className = 'legend-name';
+                name.textContent = category.category;
+                const amount = document.createElement('span');
+                amount.className = 'legend-amount';
+                amount.textContent = formatCurrency(category.amount);
+                const percentage = document.createElement('span');
+                percentage.className = 'legend-percent';
+                percentage.textContent = `${Number(category.percentage || 0).toFixed(1)}% of monthly spend`;
+                row.append(dot, name, amount, percentage);
+                categoryLegend.appendChild(row);
+            });
+            if (typeof Chart === 'undefined') {
+                emptyMessage.textContent = 'The chart could not load. Category totals are listed beside it.';
+                return;
+            }
+
+            const centerTotal = {
+                id: 'monthlyTotal',
+                afterDraw(chart) {
+                    const area = chart.chartArea;
+                    if (!area) return;
+                    const context = chart.ctx;
+                    const centerX = (area.left + area.right) / 2;
+                    const centerY = (area.top + area.bottom) / 2;
+                    context.save();
+                    context.textAlign = 'center';
+                    context.fillStyle = '#74817b';
+                    context.font = '12px system-ui, sans-serif';
+                    context.fillText('Monthly total', centerX, centerY - 9);
+                    context.fillStyle = '#1d2b27';
+                    context.font = '700 15px system-ui, sans-serif';
+                    context.fillText(formatCurrency(total), centerX, centerY + 15);
+                    context.restore();
+                }
+            };
+            const context = document.getElementById('categoryBreakdownChart').getContext('2d');
+            categoryChart = new Chart(context, {
+                type: 'doughnut',
+                data: {
+                    labels: categories.map(item => item.category),
+                    datasets: [{
+                        data: categories.map(item => Number(item.amount) || 0),
+                        backgroundColor: categories.map((_, index) => categoryColor(index)),
+                        borderColor: '#fff',
+                        borderWidth: 3,
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    maintainAspectRatio: true,
+                    cutout: '70%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: item => {
+                                    const category = categories[item.dataIndex];
+                                    return `${category.category}: ${formatCurrency(category.amount)} (${Number(category.percentage || 0).toFixed(1)}%)`;
+                                }
+                            }
+                        }
+                    }
+                },
+                plugins: [centerTotal]
+            });
+        }
+
+        function safeImageUrl(value) {
+            if (!value) return null;
+            try {
+                const url = new URL(value, window.location.origin);
+                if (url.protocol !== 'https:' && url.origin !== window.location.origin) return null;
+                return url.href;
+            } catch {
+                return null;
+            }
+        }
+
+        function renderRecentExpenses(expenses) {
+            recentRows.replaceChildren();
+            if (!expenses.length) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.colSpan = 7;
+                cell.className = 'dashboard-empty';
+                cell.textContent = 'No expenses found for this project scope.';
+                row.appendChild(cell);
+                recentRows.appendChild(row);
+                return;
+            }
+            expenses.forEach((expense, index) => {
+                const row = document.createElement('tr');
+                const serial = document.createElement('td');
+                serial.className = 'text-muted small';
+                serial.textContent = String(index + 1);
+                const project = document.createElement('td');
+                project.textContent = expense.project || '—';
+                const date = document.createElement('td');
+                date.className = 'text-nowrap';
+                date.textContent = formatDate(expense.date);
+                const particulars = document.createElement('td');
+                particulars.className = 'expense-particulars';
+                particulars.textContent = expense.particulars || '—';
+                const categoryCell = document.createElement('td');
+                const badge = document.createElement('span');
+                badge.className = 'badge category-badge';
+                const categoryName = expense.category || 'Uncategorized';
+                const hue = categoryHue(categoryName);
+                badge.textContent = categoryName;
+                badge.style.color = `hsl(${hue} 52% 30%)`;
+                badge.style.backgroundColor = `hsl(${hue} 68% 92%)`;
+                categoryCell.appendChild(badge);
+                const subcategory = document.createElement('div');
+                subcategory.className = 'expense-subcategory';
+                subcategory.textContent = expense.subcategory || 'Unspecified';
+                categoryCell.appendChild(subcategory);
+                const creator = document.createElement('td');
+                creator.className = 'text-nowrap';
+                const creatorName = expense.addedBy || 'Unknown';
+                const imageUrl = safeImageUrl(expense.profileImageUrl);
+                const avatar = document.createElement(imageUrl ? 'img' : 'span');
+                avatar.className = 'creator-avatar';
+                if (imageUrl) {
+                    avatar.src = imageUrl;
+                    avatar.alt = '';
+                    avatar.loading = 'lazy';
+                    avatar.referrerPolicy = 'no-referrer';
+                } else {
+                    avatar.textContent = creatorName.trim().charAt(0).toUpperCase() || '?';
+                    avatar.setAttribute('aria-hidden', 'true');
+                }
+                creator.append(avatar, document.createTextNode(creatorName));
+                const amount = document.createElement('td');
+                amount.className = 'text-end text-nowrap fw-semibold';
+                amount.textContent = formatCurrency(expense.amount);
+                row.append(serial, project, date, particulars, categoryCell, creator, amount);
+                recentRows.appendChild(row);
+            });
+        }
+
+        async function refreshDashboard(force = false) {
+            const query = new URLSearchParams();
+            if (projectSelect.value) query.set('projectId', projectSelect.value);
+            const queryString = query.toString();
+            const key = queryString || 'all-projects';
+            if (!force && (key === activeKey || key === loadedKey)) return;
+            if (activeController) activeController.abort();
+            const controller = new AbortController();
+            activeController = controller;
+            activeKey = key;
+            loading.classList.remove('d-none');
+            errorPanel.classList.add('d-none');
+            destroyCharts();
+            setViewAllLink();
+
+            try {
+                const endpoint = queryString
+                    ? `/api/project-dashboard?${queryString}` : '/api/project-dashboard';
+                const response = await fetch(endpoint, {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                    signal: controller.signal
+                });
+                if (!response.ok) throw new Error(`Dashboard request failed (${response.status}).`);
+                const data = await response.json();
+                if (activeController !== controller) return;
+                renderKpis(data);
+                renderTrendChart(data.dailySpend);
+                renderCategoryChart(data.categoryBreakdown, data.kpis.selectedMonthSpend);
+                renderRecentExpenses(data.recentExpenses);
+                loadedKey = key;
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                errorMessage.textContent = error.message || 'Dashboard data could not be loaded. Please try again.';
+                errorPanel.classList.remove('d-none');
+            } finally {
+                if (activeController === controller) {
+                    activeController = null;
+                    activeKey = '';
+                    loading.classList.add('d-none');
+                }
+            }
+        }
+
+        setViewAllLink();
+        projectSelect.addEventListener('change', () => refreshDashboard());
+        document.getElementById('retryDashboard').addEventListener('click', () => refreshDashboard(true));
+        refreshDashboard(true);
+    })();
+</script>
 </body>
 </html>

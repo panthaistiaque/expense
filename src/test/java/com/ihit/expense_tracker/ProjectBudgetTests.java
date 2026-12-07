@@ -8,6 +8,7 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.ui.ExtendedModelMap;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributesModelMap;
 
 import java.math.BigDecimal;
@@ -20,6 +21,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
@@ -552,6 +554,51 @@ class ProjectBudgetTests {
     }
 
     @Test
+    void aggregatesAllProjectExpensesByCategoryAndSubcategory() {
+        Expense firstGroceryExpense = projectExpense("owner");
+        firstGroceryExpense.setAmount(new BigDecimal("12.50"));
+        firstGroceryExpense.setCategory("Food");
+        firstGroceryExpense.setSubcategory("Grocery");
+        Expense secondGroceryExpense = projectExpense("owner");
+        secondGroceryExpense.setId(4L);
+        secondGroceryExpense.setAmount(new BigDecimal("7.50"));
+        secondGroceryExpense.setCategory("Food");
+        secondGroceryExpense.setSubcategory("Grocery");
+        secondGroceryExpense.setExpenseDate(null);
+        Expense transportExpense = projectExpense("owner");
+        transportExpense.setId(5L);
+        transportExpense.setAmount(new BigDecimal("5.00"));
+        transportExpense.setCategory("Transport");
+        transportExpense.setSubcategory("Bus");
+
+        when(projectRepository.findAll()).thenReturn(List.of(project));
+        when(contributorRepository.findByProjectIdOrderByNameAsc(7L)).thenReturn(List.of());
+        when(expenseRepository.findByProjectIdOrderByExpenseDateDescIdDesc(7L))
+                .thenReturn(List.of(firstGroceryExpense, secondGroceryExpense, transportExpense));
+        when(expenseRepository.findByProjectNameOrderByExpenseDateDescIdDesc("Trip")).thenReturn(List.of());
+        when(expenseRepository.findByOwnerSubjectOrderByExpenseDateDescIdDesc("owner"))
+                .thenReturn(List.of(firstGroceryExpense, secondGroceryExpense, transportExpense));
+
+        ExtendedModelMap model = new ExtendedModelMap();
+        controller.projects(model, authentication("owner"));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> projectCard = ((List<Map<String, Object>>) model.get("projectCards")).get(0);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> reportRows =
+                (List<Map<String, Object>>) projectCard.get("subcategoryReportRows");
+        assertEquals(2, reportRows.size());
+        Map<String, Object> grocery = reportRows.stream()
+                .filter(row -> "Grocery".equals(row.get("subcategory")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("Food", grocery.get("category"));
+        assertEquals(new BigDecimal("20.00"), grocery.get("amount"));
+        assertEquals(2, grocery.get("count"));
+        assertEquals(3, projectCard.get("count"));
+    }
+
+    @Test
     void addsSignedInUserDetailsToSharedAccountMenuModel() {
         when(userProfileRepository.findById("owner")).thenReturn(Optional.empty());
 
@@ -582,12 +629,92 @@ class ProjectBudgetTests {
                 .thenReturn(List.of(expense));
         when(userProfileRepository.findAllById(List.of("owner"))).thenReturn(List.of(profile));
 
-        ExtendedModelMap model = new ExtendedModelMap();
-        controller.dashboard(model, authentication("owner"), null);
+        ProjectDashboardData dashboard = controller.projectDashboardData(
+                authentication("owner"), null, null, null);
 
-        @SuppressWarnings("unchecked")
-        Map<String, String> imageUrls = (Map<String, String>) model.get("userProfileImages");
-        assertEquals("https://images.example.com/owner.png", imageUrls.get("owner"));
+        assertEquals("https://images.example.com/owner.png",
+                dashboard.recentExpenses().get(0).profileImageUrl());
+    }
+
+    @Test
+    void aggregatesDashboardMetricsForTheSelectedReportingMonth() {
+        Expense todayExpense = dashboardExpense(1L, LocalDate.of(2020, 12, 7), "10.00", "Food");
+        Expense yesterdayExpense = dashboardExpense(2L, LocalDate.of(2020, 12, 6), "2.00", "food");
+        Expense previousMonthExpense = dashboardExpense(3L, LocalDate.of(2020, 11, 1), "5.00", "Transport");
+        Expense additionalTodayExpense = dashboardExpense(4L, LocalDate.of(2020, 12, 7), "3.00", "Food");
+        when(expenseRepository.findByOwnerSubjectOrderByExpenseDateDescIdDesc("owner"))
+                .thenReturn(List.of(todayExpense, yesterdayExpense, previousMonthExpense, additionalTodayExpense));
+
+        ProjectDashboardData dashboard = controller.projectDashboardData(
+                authentication("owner"), null, 12, 2020);
+
+        assertEquals(new BigDecimal("15.00"), dashboard.kpis().selectedMonthSpend());
+        assertEquals(new BigDecimal("5.00"), dashboard.kpis().previousMonthSpend());
+        assertEquals(new BigDecimal("200.00"), dashboard.kpis().selectedMonthChangePercent());
+        assertEquals(4L, dashboard.kpis().totalEntries());
+        assertEquals(1L, dashboard.kpis().previousMonthEntries());
+        assertEquals(31, dashboard.dailySpend().size());
+        assertEquals(new BigDecimal("2.00"), dashboard.dailySpend().get(5).amount());
+        assertEquals(new BigDecimal("13.00"), dashboard.dailySpend().get(6).amount());
+        assertEquals(1, dashboard.categoryBreakdown().size());
+        assertEquals("Food", dashboard.categoryBreakdown().get(0).category());
+        assertEquals(new BigDecimal("15.00"), dashboard.categoryBreakdown().get(0).amount());
+    }
+
+    @Test
+    void loadsDashboardDataOnlyForAnAccessibleSelectedProject() {
+        Expense expense = dashboardExpense(8L, LocalDate.of(2026, 12, 7), "25.00", "Food");
+        expense.setProjectId(7L);
+        expense.setProjectName("Trip");
+        when(projectRepository.findAll()).thenReturn(List.of(project));
+        when(expenseRepository.findByProjectIdOrderByExpenseDateDescIdDesc(7L))
+                .thenReturn(List.of(expense));
+        when(expenseRepository.findByProjectNameOrderByExpenseDateDescIdDesc("Trip"))
+                .thenReturn(List.of());
+
+        ProjectDashboardData dashboard = controller.projectDashboardData(
+                authentication("owner"), 7L, 12, 2026);
+
+        assertEquals("Trip", dashboard.projectName());
+        assertEquals(new BigDecimal("25.00"), dashboard.kpis().totalSpend());
+        assertEquals(1, dashboard.recentExpenses().size());
+    }
+
+    @Test
+    void dashboardLimitsRecentExpensesToTheLatestTen() {
+        List<Expense> expenses = new java.util.ArrayList<>();
+        for (long day = 1; day <= 12; day++) {
+            expenses.add(dashboardExpense(
+                    day, LocalDate.of(2026, 12, (int) day), "1.00", "Food"));
+        }
+        when(expenseRepository.findByOwnerSubjectOrderByExpenseDateDescIdDesc("owner"))
+                .thenReturn(expenses);
+
+        ProjectDashboardData dashboard = controller.projectDashboardData(
+                authentication("owner"), null, 12, 2026);
+
+        assertEquals(10, dashboard.recentExpenses().size());
+        assertEquals(LocalDate.of(2026, 12, 12), dashboard.recentExpenses().get(0).date());
+        assertEquals(LocalDate.of(2026, 12, 3), dashboard.recentExpenses().get(9).date());
+    }
+
+    @Test
+    void refusesDashboardDataForAnInaccessibleProject() {
+        when(projectRepository.findAll()).thenReturn(List.of(project));
+
+        assertThrows(ResponseStatusException.class,
+                () -> controller.projectDashboardData(authentication("outsider"), 7L, 12, 2026));
+    }
+
+    private Expense dashboardExpense(Long id, LocalDate date, String amount, String category) {
+        Expense expense = new Expense();
+        expense.setId(id);
+        expense.setOwnerSubject("owner");
+        expense.setExpenseDate(date);
+        expense.setAmount(new BigDecimal(amount));
+        expense.setCategory(category);
+        expense.setParticulars("Dashboard test");
+        return expense;
     }
 
     @Test

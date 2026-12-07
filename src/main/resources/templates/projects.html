@@ -21,6 +21,7 @@
         .main-content { box-sizing: border-box; max-width: 100%; }
         .page-heading h1 { letter-spacing: -.04em; font-weight: 700; }
         .page-heading p, .text-muted { color: var(--muted) !important; }
+        .project-list-filter .btn { padding: .35rem .65rem; font-size: .78rem; }
         .card, .table-responsive { border: 1px solid var(--line) !important; border-radius: 1rem; box-shadow: 0 5px 22px rgba(34,49,84,.045) !important; }
         .card-header, .card-footer { border-color: var(--line); }
         .form-select, .form-control { min-height: 44px; border-color: #dfe5ef; border-radius: .7rem; }
@@ -124,9 +125,17 @@
 <main class="main-content container-fluid px-3 px-md-4 py-4">
     <div class="page-heading d-flex justify-content-between align-items-center mb-4">
         <div><h1 class="h3 mb-1">Projects</h1><p class="mb-0">Organize shared spending and contributors.</p></div>
-        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#projectModal">
-            New Project
-        </button>
+        <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end">
+            <div th:if="${!#lists.isEmpty(projectCards)}" class="btn-group btn-group-sm project-list-filter"
+                 role="group" aria-label="Filter projects">
+                <button type="button" class="btn btn-primary" data-project-filter="open" aria-pressed="true">Open</button>
+                <button type="button" class="btn btn-outline-secondary" data-project-filter="closed" aria-pressed="false">Closed</button>
+                <button type="button" class="btn btn-outline-secondary" data-project-filter="all" aria-pressed="false">All</button>
+            </div>
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#projectModal">
+                New Project
+            </button>
+        </div>
     </div>
 
     <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show" role="alert">
@@ -146,8 +155,10 @@
         <button type="button" class="btn btn-primary mx-auto" data-bs-toggle="modal" data-bs-target="#projectModal">Create Project</button>
     </div>
 
-    <div class="row g-3">
-        <div class="col-sm-6 col-lg-4 col-xl-3" th:each="entry : ${projectCards}">
+    <div class="row g-3" id="projectCardGrid">
+        <div class="col-sm-6 col-lg-4 col-xl-3 project-card-column"
+             th:each="entry : ${projectCards}"
+             th:attr="data-project-status=${entry.closed ? 'closed' : 'open'}">
             <div class="card project-card border-0 h-100">
                 <div class="card-body">
                     <div class="d-flex align-items-center mb-3">
@@ -305,6 +316,16 @@
                                   th:data-amount="${detail.amount}"></span>
                         </div>
                     </div>
+                    <div class="d-none project-subcategory-report-data"
+                         th:data-project-name="${entry.name}"
+                         th:data-project-total="${entry.total}">
+                        <span class="project-subcategory-report-row"
+                              th:each="detail : ${entry.subcategoryReportRows}"
+                              th:data-category="${detail.category}"
+                              th:data-subcategory="${detail.subcategory}"
+                              th:data-amount="${detail.amount}"
+                              th:data-count="${detail.count}"></span>
+                    </div>
                     <div class="d-none project-deposit-data">
                         <span class="project-deposit-record" th:each="deposit : ${entry.deposits}"
                               th:data-deposit-id="${deposit.id}"
@@ -332,6 +353,10 @@
                             th:data-project-name="${entry.name}">
                         Report
                     </button>
+                    <button th:if="${entry.id != null}" type="button" class="btn btn-sm btn-outline-primary"
+                            data-bs-toggle="modal" data-bs-target="#projectSubcategoryReportModal">
+                        Subcategory report
+                    </button>
                     <div class="dropdown" th:if="${entry.id != null and entry.ownerSubject == currentOwnerSubject}">
                         <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
                                 data-bs-toggle="dropdown" aria-expanded="false"
@@ -339,6 +364,9 @@
                             More
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end">
+                            <li>
+                                <a class="dropdown-item" th:href="@{/dashboard(projectId=${entry.id})}">Dashboard</a>
+                            </li>
                             <li>
                                 <a class="dropdown-item" th:href="@{/projects/{id}/budget(id=${entry.id})}"
                                    target="_blank" rel="noopener">Budget</a>
@@ -388,6 +416,9 @@
                 </div>
             </div>
         </div>
+    </div>
+    <div id="noProjectsForFilter" class="card text-center py-4 px-3 mt-3 d-none">
+        <p class="text-muted mb-0">No projects match this filter.</p>
     </div>
 
     <div class="modal fade" id="budgetBreakdownModal" tabindex="-1" aria-labelledby="budgetBreakdownTitle" aria-hidden="true">
@@ -505,6 +536,7 @@
     <div th:replace="~{fragments/contributor-modal :: contributorManagementModal}"></div>
     <div th:replace="~{fragments/project-accounting-modal :: projectAccountingModal}"></div>
     <div th:replace="~{fragments/project-report-modal :: projectReportModal}"></div>
+    <div th:replace="~{fragments/project-subcategory-report-modal :: projectSubcategoryReportModal}"></div>
     <div th:replace="~{fragments/project-deposits-modal :: projectDepositsModal}"></div>
     <div th:replace="~{fragments/project-rules-modal :: projectRulesModal}"></div>
 </main>
@@ -679,6 +711,34 @@
             document.getElementById('editProjectForm').action = '/projects/' + button.dataset.projectId + '/edit';
         });
     });
+
+    const projectFilterButtons = Array.from(document.querySelectorAll('[data-project-filter]'));
+    const projectCardColumns = Array.from(document.querySelectorAll('.project-card-column'));
+    const noProjectsForFilter = document.getElementById('noProjectsForFilter');
+    projectFilterButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            const filter = button.dataset.projectFilter;
+            let visibleCount = 0;
+            projectCardColumns.forEach(column => {
+                const visible = filter === 'all' || column.dataset.projectStatus === filter;
+                column.classList.toggle('d-none', !visible);
+                if (visible) {
+                    visibleCount++;
+                }
+            });
+            projectFilterButtons.forEach(filterButton => {
+                const selected = filterButton === button;
+                filterButton.setAttribute('aria-pressed', String(selected));
+                filterButton.classList.toggle('btn-primary', selected);
+                filterButton.classList.toggle('btn-outline-secondary', !selected);
+            });
+            noProjectsForFilter.classList.toggle('d-none', visibleCount > 0);
+        });
+    });
+    const defaultProjectFilter = projectFilterButtons.find(button => button.dataset.projectFilter === 'open');
+    if (defaultProjectFilter) {
+        defaultProjectFilter.click();
+    }
 
     const accountingNumberFormat = new Intl.NumberFormat(undefined, {
         minimumFractionDigits: 2,
@@ -872,6 +932,62 @@
         });
     });
     document.getElementById('printProjectReport').addEventListener('click', () => window.print());
+
+    document.querySelectorAll('[data-bs-target="#projectSubcategoryReportModal"]').forEach(button => {
+        button.addEventListener('click', () => {
+            const card = button.closest('.project-card');
+            const data = card.querySelector('.project-subcategory-report-data');
+            const rows = document.getElementById('projectSubcategoryReportRows');
+            const projectTotal = Number(data.dataset.projectTotal) || 0;
+            rows.replaceChildren();
+            document.getElementById('projectSubcategoryReportTitle').textContent =
+                `${data.dataset.projectName} subcategory report`;
+
+            const details = Array.from(data.querySelectorAll('.project-subcategory-report-row'));
+            const totalEntries = details.reduce((sum, detail) => sum + (Number(detail.dataset.count) || 0), 0);
+            for (let index = 0; index < details.length; index += 1) {
+                const detail = details[index];
+                const row = document.createElement('tr');
+                const categoryName = detail.dataset.category;
+                const previousCategory = index > 0 ? details[index - 1].dataset.category : null;
+                if (!previousCategory || previousCategory.toLowerCase() !== categoryName.toLowerCase()) {
+                    let categoryRowSpan = 1;
+                    while (index + categoryRowSpan < details.length
+                        && details[index + categoryRowSpan].dataset.category.toLowerCase() === categoryName.toLowerCase()) {
+                        categoryRowSpan += 1;
+                    }
+                    const category = document.createElement('td');
+                    category.className = 'text-center align-middle fw-semibold';
+                    category.textContent = categoryName;
+                    category.rowSpan = categoryRowSpan;
+                    row.appendChild(category);
+                }
+                const subcategory = document.createElement('td');
+                subcategory.textContent = detail.dataset.subcategory;
+                const count = document.createElement('td');
+                count.className = 'text-end';
+                count.textContent = detail.dataset.count || '0';
+                const amount = Number(detail.dataset.amount) || 0;
+                const total = document.createElement('td');
+                total.className = 'text-end fw-semibold';
+                total.textContent = accountingNumberFormat.format(amount);
+                const percent = document.createElement('td');
+                percent.className = 'text-end';
+                percent.textContent = `${projectTotal > 0 ? (amount / projectTotal * 100).toFixed(2) : '0.00'}%`;
+                row.append(subcategory, count, total, percent);
+                rows.appendChild(row);
+            }
+
+            document.getElementById('projectSubcategoryReportTotalEntries').textContent = String(totalEntries);
+            document.getElementById('projectSubcategoryReportTotal').textContent =
+                accountingNumberFormat.format(projectTotal);
+            document.getElementById('projectSubcategoryReportTotalPercent').textContent =
+                projectTotal > 0 ? '100.00%' : '0.00%';
+            document.getElementById('projectSubcategoryReportEmpty').classList.toggle('d-none', rows.children.length > 0);
+            document.getElementById('projectSubcategoryReportTable').classList.toggle('d-none', rows.children.length === 0);
+        });
+    });
+    document.getElementById('printProjectSubcategoryReport').addEventListener('click', () => window.print());
 
     document.querySelectorAll('[data-bs-target="#projectDepositsModal"]').forEach(button => {
         button.addEventListener('click', () => {
